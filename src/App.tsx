@@ -3,6 +3,7 @@ import { QuizScreen } from './components/QuizScreen';
 import { RoutineScreen } from './components/RoutineScreen';
 import { BottleIcon, HairIcon, ListCheckIcon } from './components/icons';
 import { Tutorial, TUTORIAL_SEEN_KEY } from './components/Tutorial';
+import { About } from './components/About';
 import { PRESETS } from './data/presets';
 import { areaOfSlot, SLOT_LABEL, type Slot } from './lib/engine/types';
 import { useRoutineStore } from './lib/store';
@@ -16,6 +17,7 @@ export function App() {
   const [hairSlot, setHairSlot] = useState<Slot>('wash');
   const [quizKind, setQuizKind] = useState<'skin' | 'hair'>('skin');
   const [guide, setGuide] = useState(() => !localStorage.getItem(TUTORIAL_SEEN_KEY));
+  const [about, setAbout] = useState(false);
   /** "Added to your Hair routine" after a product was sent to the other tab. */
   const [notice, setNotice] = useState<Slot | null>(null);
 
@@ -50,6 +52,9 @@ export function App() {
   return (
     <div className="app">
       <header className="top">
+        <button className="guide-btn about-btn" onClick={() => setAbout(true)} aria-label="About and disclaimers" title="About and disclaimers">
+          i
+        </button>
         <button className="guide-btn" onClick={() => setGuide(true)} aria-label="How it works" title="How it works">
           ?
         </button>
@@ -66,7 +71,7 @@ export function App() {
         {tab === 'hair' && (
           <RoutineScreen key="hair" store={store} area="hair" slot={hairSlot} setSlot={setHairSlot} onAddedElsewhere={setNotice} onTakeQuiz={takeQuiz} />
         )}
-        {tab === 'quiz' && <QuizScreen store={store} kind={quizKind} setKind={setQuizKind} goTo={open} />}
+        {tab === 'quiz' && <QuizScreen store={store} kind={quizKind} setKind={setQuizKind} goTo={open} onAbout={() => setAbout(true)} />}
       </main>
 
       {notice && (
@@ -98,6 +103,7 @@ export function App() {
         </button>
       </nav>
 
+      {about && <About onClose={() => setAbout(false)} />}
       {guide && <Tutorial onClose={() => setGuide(false)} onTryDemo={tryDemo} />}
     </div>
   );

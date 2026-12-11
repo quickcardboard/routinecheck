@@ -60,7 +60,7 @@ const STEPS: Step[] = [
         <div className="tut-frame">
           <i /><i /><i /><i />
           <div className="tut-scanline" />
-          <span className="tut-label">Ingredients · 전성분 · 全成分</span>
+          <span className="tut-label">Ingredients</span>
         </div>
       </div>
     ),
@@ -68,8 +68,8 @@ const STEPS: Step[] = [
       <ul>
         <li>Tap <b>+ Add product</b> and point your camera at the <b>barcode</b>. It scans by itself.</li>
         <li>Not found? Flip to the <b>ingredient list</b> and hold still.</li>
-        <li>K-beauty and J-beauty labels work too, <b>translated to English</b> for you.</li>
-        <li>No luck? <b>Search</b> by name, or <b>Paste</b> the list from the brand’s site.</li>
+        <li>No luck? <b>Search</b> by name, or tap <b>Manual</b> and paste the list from the brand’s site.</li>
+        <li>Labels in Korean or Japanese work too, translated to English for you.</li>
       </ul>
     ),
     tip: <>Good light and a flat label make the fastest scan. Tap the flashlight button in dim rooms.</>,
@@ -91,7 +91,7 @@ const STEPS: Step[] = [
         You’ll see the ingredients we found. Choose the <b>step type</b> (cleanser, serum, SPF, foundation, mascara, lipstick…), add the brand and name so you’ll recognize it, then tap <b>Add to routine</b>.
       </p>
     ),
-    tip: <>Scanned a product with no barcode match? We remember it, so next time the barcode adds it in a blink.</>,
+    tip: <>Your quiz suggested a step you already own? Add yours and it takes the suggestion’s place. Add two of the same kind, like two sunscreens, and we’ll ask if you want to keep both.</>,
   },
   {
     kicker: 'Step 4 · Read the results',
@@ -155,16 +155,18 @@ const STEPS: Step[] = [
   },
   {
     kicker: 'Step 6 · Not sure where to start?',
-    title: 'Let the quiz build it for you',
+    title: 'Let the quiz build it, makeup included',
     visual: (
       <div className="tut-quiz">
         <span>Oily</span><span className="on">Combination</span><span>Dry</span><span>Sensitive</span>
       </div>
     ),
     body: (
-      <p>
-        Tap <b>Quizzes</b> in the bottom bar. Answer a few quick questions and you’ll get a morning and night routine made for your skin type and goals. Load it into your routine with one tap.
-      </p>
+      <ul>
+        <li>Tap <b>Quizzes</b>: skin type, goals, the makeup you wear and your budget.</li>
+        <li>Get a morning and night routine, cleanser to setting spray, that passes every check.</li>
+        <li>Tap <b>Choose a product</b> on any step for real options, ranked for you, each with the reason why.</li>
+      </ul>
     ),
     tip: <>The hair quiz builds your wash-day lineup the same way.</>,
   },
@@ -250,7 +252,7 @@ export function Tutorial({ onClose, onTryDemo }: { onClose: () => void; onTryDem
                 Open an example morning routine with a few classic mistakes baked in. It’s a practice copy, so your own routine stays untouched. Find the badges, read the fixes, then hit <b>Auto-fix order</b> and watch your score glow up.
               </p>
             </div>
-            <p className="tut-tip">Need this guide again? Tap the <b>?</b> at the top anytime.</p>
+            <p className="tut-tip">Need this guide again? Tap the <b>?</b> at the top anytime. The <b>i</b> has the fine print: privacy, data sources and disclaimers.</p>
           </>
         ) : (
           <>

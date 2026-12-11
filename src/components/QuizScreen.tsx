@@ -152,11 +152,13 @@ export function QuizScreen({
   kind,
   setKind,
   goTo,
+  onAbout,
 }: {
   store: RoutineStore;
   kind: Kind;
   setKind: (k: Kind) => void;
   goTo: (slot: Slot) => void;
+  onAbout: () => void;
 }) {
   // Opens on your last results; Retake starts over.
   const [skin, setSkin] = useState<SkinAnswers | null>(store.skinProfile ?? null);
@@ -276,7 +278,10 @@ export function QuizScreen({
           Formulas change and can differ by country, so check the label before you buy.
         </p>
       )}
-      <p className="disclaimer">General guidance, not medical advice. For persistent skin or scalp issues, see a dermatologist.</p>
+      <p className="disclaimer">
+        General guidance, not medical advice. For persistent skin or scalp issues, see a dermatologist.{' '}
+        <button className="link-btn inline" onClick={onAbout}>About and disclaimers</button>
+      </p>
     </div>
   );
 }
