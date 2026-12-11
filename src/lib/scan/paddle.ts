@@ -28,7 +28,14 @@ export function loadPaddle(): Promise<Engine> {
     ort.env.wasm.wasmPaths = `${base}ort/`;
     ort.env.logLevel = 'error';
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
-    const opts: InferenceSession.SessionOptions = { executionProviders: ['wasm'], graphOptimizationLevel: 'all', logSeverityLevel: 3 };
+    // No memory arena/patterns: phones refuse big WebAssembly allocations.
+    const opts: InferenceSession.SessionOptions = {
+      executionProviders: ['wasm'],
+      graphOptimizationLevel: 'all',
+      logSeverityLevel: 3,
+      enableCpuMemArena: false,
+      enableMemPattern: false,
+    };
     const [det, rec, dict] = await Promise.all([
       ort.InferenceSession.create(`${base}paddle/det.onnx`, opts),
       ort.InferenceSession.create(`${base}paddle/rec.onnx`, opts),
@@ -52,7 +59,11 @@ export const prewarmPaddle = () => void loadPaddle().catch(() => {});
 type Crop = { x: number; y: number; w: number; h: number };
 type Source = CanvasImageSource & { width: number; height: number };
 
-const DET_LIMIT = 1600; // longest side fed to the detector (small images are scaled up to it)
+// Longest side fed to the detector (small images are scaled up to it). The
+// detector needs ~380 MB at 1600 px, more than many phone browsers allow, so
+// phones start lower and fall back further if memory still runs out.
+const MOBILE = typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+const DET_LIMITS = MOBILE ? [1280, 960] : [1600, 1120];
 const SRC_LIMIT = 2400; // longest side kept for reading the lines
 
 function toCanvas(source: Source, crop: Crop = { x: 0, y: 0, w: 1, h: 1 }, limit: number): HTMLCanvasElement {
@@ -95,8 +106,8 @@ interface Box {
 }
 
 /** Text detection: probability map → one rotated box per text line. */
-async function detect(e: Engine, src: HTMLCanvasElement): Promise<Box[]> {
-  const scale = Math.min(2.5, DET_LIMIT / Math.max(src.width, src.height));
+async function detect(e: Engine, src: HTMLCanvasElement, limit: number): Promise<Box[]> {
+  const scale = Math.min(2.5, limit / Math.max(src.width, src.height));
   const W = Math.max(32, Math.round((src.width * scale) / 32) * 32);
   const H = Math.max(32, Math.round((src.height * scale) / 32) * 32);
   const c = document.createElement('canvas');
@@ -239,7 +250,15 @@ async function recognize(e: Engine, src: HTMLCanvasElement, b: Box): Promise<{ t
 export async function paddleRead(source: Source, crop?: Crop, isCancelled?: () => boolean): Promise<string> {
   const e = await loadPaddle();
   const src = toCanvas(source, crop, SRC_LIMIT);
-  const boxes = await detect(e, src);
+  let boxes: Box[] = [];
+  for (const [i, limit] of DET_LIMITS.entries()) {
+    try {
+      boxes = await detect(e, src, limit);
+      break;
+    } catch (err) {
+      if (i === DET_LIMITS.length - 1) throw err;
+    }
+  }
   const lines: { cy: number; h: number; parts: { x: number; text: string }[] }[] = [];
   const read: { b: Box; text: string }[] = [];
   for (const b of boxes) {

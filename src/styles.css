@@ -468,3 +468,4 @@ label.btn { cursor: pointer; }
 .review-photo { margin-bottom: 10px; border-radius: 14px; background: #fff; border: 1px solid var(--blush-2); padding: 8px 12px; font-size: 13px; }
 .review-photo summary { cursor: pointer; font-weight: 600; color: var(--rose-deep); }
 .review-photo img { display: block; width: 100%; margin-top: 8px; border-radius: 10px; }
+.scan-failed .fail-note { display: block; margin-top: 10px; font-size: 11px; opacity: .6; word-break: break-word; }

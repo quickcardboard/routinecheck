@@ -318,6 +318,8 @@ export function sharpness(source: CanvasImageSource, srcW: number, srcH: number)
 export interface PhotoResult {
   list: string[];
   lang: OcrLang;
+  /** Why the main reader was skipped, if it was (shown on the failure screen). */
+  note?: string;
 }
 
 /**
@@ -361,10 +363,13 @@ export async function analyzePhoto(
       // A long, clean read is final; a short one may have missed small print, so
       // Tesseract passes run too and their finds are merged in.
       if (scoreIngredientList(best.list).known >= 10 || opts.isCancelled?.()) return best;
-    } catch {
-      /* engine couldn't load (old browser, offline): Tesseract only */
+    } catch (err) {
+      // Engine couldn't load or ran out of memory: Tesseract only. Keep the
+      // reason so the "couldn't read" screen can show it.
+      best.note = `Main reader unavailable: ${err instanceof Error ? err.message : String(err)}`.slice(0, 160);
     }
   }
+  const note = best.note;
   for (const lang of opts.langs) {
     let merged: string[] = lang === best.lang ? best.list : [];
     let quiet = 0;
@@ -376,7 +381,7 @@ export async function analyzePhoto(
       merged = merged.length ? mergeIngredientLists(merged, list) : list;
       quiet = merged.length > before ? 0 : quiet + 1;
       step++;
-      if (scoreIngredientList(merged).known > scoreIngredientList(best.list).known) best = { list: merged, lang };
+      if (scoreIngredientList(merged).known > scoreIngredientList(best.list).known) best = { list: merged, lang, note };
       opts.onProgress?.(best.list, step, steps);
       const { known, good } = scoreIngredientList(merged);
       if (good && quiet >= 1 && n >= 1) return best; // solid and nothing new

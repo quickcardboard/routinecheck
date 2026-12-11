@@ -91,6 +91,7 @@ export function ScanTab({
   /** Auto-capture is on until the user takes or retakes a photo themselves. */
   const autoRef = useRef(true);
   const [manual, setManual] = useState(false);
+  const [failNote, setFailNote] = useState('');
   const cancelledRef = useRef(false);
   const barcodeRef = useRef<string | undefined>(undefined);
   // Language: 'auto' cycles EN → 한국어 → 日本語 until one reads the label, then locks.
@@ -144,7 +145,7 @@ export function ScanTab({
     }
     setPhotoUrl(url);
     try {
-      const { list, lang: readLang } = await analyzePhoto(bitmap, {
+      const { list, lang: readLang, note } = await analyzePhoto(bitmap, {
         langs: langOrder(),
         crop,
         parse: parseFor,
@@ -161,10 +162,14 @@ export function ScanTab({
         if (choiceRef.current === 'auto') localStorage.setItem(LAST_KEY, readLang);
         finish({ name: '', brand: '', ingredientsText: clean.join(', '), source: 'ocr', barcode: barcodeRef.current, photoUrl: url, translatedFrom: TRANSLATED[readLang] });
       } else {
+        setFailNote(`${note ? `${note} · ` : ''}read ${list.length} items, ${scoreIngredientList(clean).known} recognised · photo ${bitmap.width}×${bitmap.height}`);
         setPhaseBoth('failed');
       }
-    } catch {
-      if (!stale()) setPhaseBoth('failed');
+    } catch (err) {
+      if (!stale()) {
+        setFailNote(`Error: ${err instanceof Error ? err.message : String(err)}`.slice(0, 160));
+        setPhaseBoth('failed');
+      }
     }
   };
 
@@ -426,6 +431,7 @@ export function ScanTab({
           <strong>Couldn’t read this label</strong>
           <span>Fill the frame with just the ingredient list, avoid glare (tilt the product slightly), then try again. You can also pick the label language above, or paste the list instead.</span>
           <button className="btn btn-primary block" onClick={retake}>Try again</button>
+          {failNote && <small className="fail-note">Details for support: {failNote}</small>}
         </div>
       )}
 
