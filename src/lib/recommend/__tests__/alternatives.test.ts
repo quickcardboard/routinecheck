@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { optionsFor, REAL_PRODUCTS } from '../../../data/realProducts';
 import { catalogById } from '../../../data/catalog';
 import { analyzeRoutine, type AnalysisContext } from '../../engine/conflictEngine';
-import { stepOptions } from '../options';
+import { hairRanker, personalizeRoutine, skinRanker, stepOptions } from '../options';
+import { BRAND_TIER } from '../../../data/realProducts';
+import type { Budget } from '../budget';
+import { hasFragrance } from '../whyForYou';
 import type { Slot } from '../../engine/types';
 import type { HairProfile } from '../../engine/hair';
 import { recommendSkinRoutine, recommendationToRoutine, type SkinAnswers, type SkinConcern, type SkinType, type Experience, type MakeupItem } from '../skinQuiz';
@@ -115,5 +118,48 @@ describe('other options for each recommended step', () => {
     const o = stepOptions(ids.map((id) => catalogById(id)!), 2, 'am', {});
     expect(o.hidden).toBeGreaterThan(0);
     for (const p of o.fit) expect(analyzeRoutine(ids.map((id, k) => (k === 2 ? p : catalogById(id)!)), 'am').conflicts).toEqual([]);
+  });
+
+  it('every brand we recommend has a price level', () => {
+    for (const p of REAL_PRODUCTS) expect(BRAND_TIER[p.brand], p.brand).toBeDefined();
+  });
+
+  it('ranking for every answer and budget never adds an issue to a quiz routine', () => {
+    const BUDGETS: Budget[] = ['value', 'mid', 'splurge'];
+    const bad: string[] = [];
+    for (const c of skinCases())
+      for (const budget of BUDGETS) {
+        const skin = { ...c.ctx.skin!, budget };
+        const ids = personalizeRoutine(c.ids, c.slot, { ...c.ctx, skin }, skinRanker(skin), catalogById);
+        const before = new Set(analyzeRoutine(c.ids.map((id) => catalogById(id)!), c.slot, undefined, { ...c.ctx, skin }).conflicts.map((x) => x.title));
+        const r = { conflicts: analyzeRoutine(ids.map((id) => catalogById(id)!), c.slot, undefined, { ...c.ctx, skin }).conflicts.filter((x) => !before.has(x.title)) };
+        if (r.conflicts.length) bad.push(`${budget} ${ids.join(' ')}: ${r.conflicts.map((x) => x.title).join(', ')}`);
+      }
+    for (const c of hairCases())
+      for (const budget of BUDGETS) {
+        const profile = { ...c.ctx.profile!, budget };
+        const ids = personalizeRoutine(c.ids, c.slot, { profile }, hairRanker(profile), catalogById);
+        // Only issues the ranking adds (some quiz routines carry a known trade-off, like a monthly clarifying wash).
+        const before = new Set(analyzeRoutine(c.ids.map((id) => catalogById(id)!), c.slot, undefined, { profile }).conflicts.map((x) => x.title));
+        const r = { conflicts: analyzeRoutine(ids.map((id) => catalogById(id)!), c.slot, undefined, { profile }).conflicts.filter((x) => !before.has(x.title)) };
+        if (r.conflicts.length) bad.push(`${budget} ${ids.join(' ')}: ${r.conflicts.map((x) => x.title).join(', ')}`);
+      }
+    expect([...new Set(bad)].slice(0, 10)).toEqual([]);
+  });
+
+  it('budget moves the price level of the top option', () => {
+    const base: SkinAnswers = { skinType: 'normal', sensitive: false, concerns: [], experience: 'some', wearsMakeup: true, makeup: ['powder'], minimal: false };
+    const powder = (budget: Budget) => stepOptions([catalogById('r-loose-powder')!], 0, 'am', {}, skinRanker({ ...base, budget })).fit[0];
+    expect(powder('value').tier).toBe(1);
+    expect(powder('splurge').tier).toBe(3);
+  });
+
+  it('sensitive skin: fragrance-free options come before ones with fragrance', () => {
+    const a: SkinAnswers = { skinType: 'dry', sensitive: true, concerns: [], experience: 'some', wearsMakeup: true, minimal: false };
+    for (const id of ['r-hydrating-mist', 'r-water-concealer', 'r-cleansing-oil']) {
+      const fit = stepOptions([catalogById(id)!], 0, 'am', {}, skinRanker(a)).fit;
+      const firstScented = fit.findIndex(hasFragrance);
+      if (firstScented >= 0) expect(fit.slice(firstScented).every(hasFragrance), id).toBe(true);
+    }
   });
 });

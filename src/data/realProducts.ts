@@ -2,6 +2,7 @@ import { buildProduct } from '../lib/engine/parser';
 import type { Product, ProductCategory } from '../lib/engine/types';
 import { ALTERNATIVE_ROWS } from './realAlternatives';
 import { seedById } from './seedProducts';
+import type { Tier } from '../lib/recommend/budget';
 
 /**
  * Real products the quizzes recommend: one for each sample step.
@@ -21,8 +22,10 @@ export interface RealProduct extends Product {
   store: Store;
   shopUrl: string;
   sourceUrl: string;
-  /** Why it's on the list, in a few words ("Fragrance-free", "Drugstore"). */
+  /** Our note on why it's on the list (for us; the app shows facts from the ingredient list instead). */
   why: string;
+  /** Price level of the brand: $ drugstore, $$ mid-range, $$$ prestige. */
+  tier: Tier;
 }
 
 /**
@@ -48,14 +51,46 @@ const STORE_SEARCH: Record<Store, (q: string) => string> = {
 };
 const shopUrl = (brand: string, name: string, store: Store) => STORE_SEARCH[store](encodeURIComponent(`${brand} ${name}`));
 
-const R = (id: string, replaces: string, brand: string, name: string, category: ProductCategory, store: Store, sourceUrl: string, inci: string, why = PICK_WHY[replaces] ?? 'Our pick'): RealProduct => ({
+/**
+ * Typical shelf price of each brand in Canada: $ drugstore (most under $25),
+ * $$ mid-range ($25–50), $$$ prestige (most over $50). A brand-level guide,
+ * not a price: a test checks every brand we recommend has one.
+ */
+export const BRAND_TIER: Record<string, Tier> = {
+  // $
+  'CeraVe': 1, 'Cetaphil': 1, 'Vanicream': 1, 'Aveeno': 1, 'Neutrogena': 1, 'Simple': 1, 'Olay': 1, 'The Ordinary': 1,
+  'The Inkey List': 1, 'Good Molecules': 1, 'Naturium': 1, 'Timeless Skin Care': 1, 'Hada Labo': 1, 'COSRX': 1,
+  'Beauty of Joseon': 1, 'Klairs': 1, 'Pyunkang Yul': 1, 'Bioré': 1, 'Blue Lizard': 1, 'Australian Gold': 1,
+  'e.l.f.': 1, 'Maybelline': 1, 'L’Oréal': 1, 'Revlon': 1, 'NYX': 1, 'Milani': 1, 'Coty': 1, 'Morphe': 1,
+  'SheaMoisture': 1, 'Pantene': 1, 'Head & Shoulders': 1, 'Acure': 1, 'Cantu': 1, 'ApHogee': 1, 'Mielle': 1,
+  'John Frieda': 1, 'TRESemmé': 1, 'Odele': 1, 'Not Your Mother’s': 1, 'OGX': 1, 'Nizoral': 1, 'Dove': 1,
+  'Aussie': 1, 'Eco Style': 1, 'Aunt Jackie’s': 1, 'Garnier Fructis': 1, 'Giovanni': 1, 'Kristin Ess': 1,
+  'Now Solutions': 1, 'Pura D’or': 1, 'Banila Co': 1,
+  // $$
+  'La Roche-Posay': 2, 'Vichy': 2, 'Paula’s Choice': 2, 'First Aid Beauty': 2, 'Pixi': 2, 'EltaMD': 2, 'Supergoop!': 2,
+  'Laneige': 2, 'Clinique': 2, 'Benefit': 2, 'Smashbox': 2, 'Tarte': 2, 'Rare Beauty': 2, 'Fenty Beauty': 2, 'Kosas': 2,
+  'ILIA': 2, 'Urban Decay': 2, 'MAC': 2, 'Make Up For Ever': 2, 'Glossier': 2, 'bareMinerals': 2, 'belif': 2, 'DHC': 2,
+  'Mad Hippie': 2, 'Indie Lee': 2, 'Briogeo': 2, 'Ouai': 2, 'Joico': 2, 'Paul Mitchell': 2, 'Ouidad': 2, 'Josie Maran': 2,
+  'Camille Rose': 2, 'Kinky-Curly': 2, 'It’s a 10': 2, 'CHI': 2, 'Kenra': 2,
+  // $$$
+  'Estée Lauder': 3, 'NARS': 3, 'Laura Mercier': 3, 'SkinCeuticals': 3, 'Hourglass': 3, 'Charlotte Tilbury': 3,
+  'Living Proof': 3, 'Moroccanoil': 3, 'Bumble and bumble': 3, 'Aveda': 3, 'Olaplex': 3,
+};
+/** One spelling per brand. */
+const BRAND_NAME: Record<string, string> = { "L'Oréal": 'L’Oréal', Ilia: 'ILIA' };
+
+const R = (id: string, replaces: string, rawBrand: string, name: string, category: ProductCategory, store: Store, sourceUrl: string, inci: string, why = PICK_WHY[replaces] ?? 'Our pick'): RealProduct => {
+  const brand = BRAND_NAME[rawBrand] ?? rawBrand;
+  return {
   ...buildProduct({ id, brand, name, category, ingredients: inci, source: 'catalog' }),
+  tier: BRAND_TIER[brand] ?? 2,
   replaces,
   store: storeFor(brand, store),
   shopUrl: shopUrl(brand, name, storeFor(brand, store)),
   sourceUrl,
   why,
-});
+  };
+};
 
 /** Why our pick is first for its step. */
 const PICK_WHY: Record<string, string> = {

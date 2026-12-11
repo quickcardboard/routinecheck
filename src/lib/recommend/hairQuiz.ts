@@ -1,3 +1,4 @@
+import { BUDGET_QUESTION, type Budget } from './budget';
 import { realFor } from '../../data/realProducts';
 /**
  * Hair questionnaire → routine of product TYPES and ingredients to look for.
@@ -17,6 +18,8 @@ export interface HairAnswers {
   thickness: Thickness;
   scalp: Scalp;
   concerns: HairConcern[];
+  /** What they usually spend: ranks the product options. */
+  budget?: Budget;
 }
 
 export interface HairStep {
@@ -82,6 +85,7 @@ export const HAIR_QUESTIONS = {
       { value: 'thinning', label: 'Thinning / shedding' },
     ],
   },
+  budget: BUDGET_QUESTION,
 } as const;
 
 export function recommendHairRoutine(a: HairAnswers): HairRecommendation {

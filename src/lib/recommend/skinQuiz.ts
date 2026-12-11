@@ -1,3 +1,4 @@
+import { BUDGET_QUESTION, type Budget } from './budget';
 import { catalogById } from '../../data/catalog';
 import { realFor } from '../../data/realProducts';
 import { CATEGORY_LABEL, type Product, type ProductCategory } from '../engine/types';
@@ -28,6 +29,8 @@ export interface SkinAnswers {
   minimal: boolean;
   /** Pregnant, trying or breastfeeding. Optional only for answers saved before this question. */
   pregnant?: boolean;
+  /** What they usually spend: ranks the product options. */
+  budget?: Budget;
 }
 
 export interface RecommendedStep {
@@ -107,6 +110,7 @@ export const SKIN_QUESTIONS = {
       { value: false, label: 'No' },
     ],
   },
+  budget: BUDGET_QUESTION,
 } as const;
 
 const step = (

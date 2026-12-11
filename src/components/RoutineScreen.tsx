@@ -16,8 +16,7 @@ import { HAIR_QUESTIONS, recommendHairRoutine } from '../lib/recommend/hairQuiz'
 import { recommendSkinRoutine, SKIN_QUESTIONS } from '../lib/recommend/skinQuiz';
 import { catalogById } from '../data/catalog';
 import { optionsFor, realById, stepLabel, STORE_LABEL, type RealProduct } from '../data/realProducts';
-import { stepOptions } from '../lib/recommend/options';
-import { whyForHair, whyForSkin } from '../lib/recommend/whyForYou';
+import { hairRanker, lineFor, skinRanker, stepOptions } from '../lib/recommend/options';
 import { OptionList } from './OptionList';
 import { AddSheet } from './AddSheet';
 import { ConflictSheet } from './ConflictSheet';
@@ -74,8 +73,9 @@ export function RoutineScreen({
     return [...(slot === 'pm' ? r.pm : r.am), ...r.am, ...r.pm].map((s) => s.productId);
   }, [area, slot, store.hairProfile, store.skinProfile]);
   const ctx = { profile: store.hairProfile, allHair, skin: store.skinProfile, am };
-  const whyFor = (p: RealProduct) =>
-    area === 'hair' ? store.hairProfile && whyForHair(p, store.hairProfile) : store.skinProfile && whyForSkin(p, store.skinProfile);
+  const ranker =
+    area === 'hair' ? store.hairProfile && hairRanker(store.hairProfile) : store.skinProfile && skinRanker(store.skinProfile);
+  const whyFor = (p: RealProduct) => lineFor(ranker, p);
   /** The score is personal: it only shows once the quiz is done (examples always show one). */
   const showScore = inDemo || !!(area === 'hair' ? store.hairProfile : store.skinProfile);
 
@@ -215,7 +215,8 @@ export function RoutineScreen({
                   )}
                   {openOptions === entry.key && (
                     <OptionList
-                      options={stepOptions(items.map((i) => i.product), idx, slot, ctx)}
+                      options={stepOptions(items.map((i) => i.product), idx, slot, ctx, ranker)}
+                      ranked={!!ranker}
                       currentId={entry.suggested ? undefined : product.id}
                       whyFor={whyFor}
                       onUse={(p) => {

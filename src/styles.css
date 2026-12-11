@@ -529,3 +529,7 @@ label.btn { cursor: pointer; }
 .opt-act .shop-link { margin-left: 0; }
 .btn.opt-use { padding: 5px 12px; font-size: 12.5px; }
 .opt-using { font-size: 12px; font-weight: 700; color: var(--rose-deep); }
+.opt-head { margin: 0 0 6px; }
+.opt-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.opt-tags .opt-tag { margin-top: 0; }
+.opt-price { font-weight: 700; color: var(--rose-deep); }

@@ -11,10 +11,9 @@ import {
   type RecommendedStep,
 } from '../lib/recommend/skinQuiz';
 import type { RoutineStore } from '../lib/store';
-import { optionsFor, type RealProduct } from '../data/realProducts';
+import type { RealProduct } from '../data/realProducts';
 import type { AnalysisContext } from '../lib/engine/conflictEngine';
-import { MAX_OPTIONS, stepOptions, type StepOptions } from '../lib/recommend/options';
-import { whyForHair, whyForSkin } from '../lib/recommend/whyForYou';
+import { hairRanker, lineFor, personalizeRoutine, skinRanker, stepOptions, type Ranker, type StepOptions } from '../lib/recommend/options';
 import { OptionList } from './OptionList';
 import { BaseBadge } from './ui';
 import { DropIcon, MoonIcon, SunIcon } from './icons';
@@ -91,15 +90,15 @@ function Stepper({
 }
 
 /** Options for a quiz step, checked against the rest of that routine. */
-function optionsIn(ids: string[], productId: string, slot: Slot, ctx: AnalysisContext): StepOptions {
+function optionsIn(ids: string[], productId: string, slot: Slot, ctx: AnalysisContext, ranker: Ranker): StepOptions {
   const i = ids.indexOf(productId);
-  // Steps outside the everyday list (an alternate night, a weekly mask) aren't checked against it.
-  if (i < 0) return { fit: optionsFor(productId).slice(0, MAX_OPTIONS), hidden: 0 };
-  return stepOptions(ids.map((id) => catalogById(id)!), i, slot, ctx);
+  // Steps outside the everyday list (an alternate night, a weekly mask) are checked on their own.
+  if (i < 0) return stepOptions([catalogById(productId)!], 0, slot, ctx, ranker);
+  return stepOptions(ids.map((id) => catalogById(id)!), i, slot, ctx, ranker);
 }
 
 /** The step's options, folded away until asked for. */
-function StepOptionsToggle({ options, whyFor }: { options: StepOptions; whyFor: (p: RealProduct) => string | undefined }) {
+function StepOptionsToggle({ options, ranker }: { options: StepOptions; ranker: Ranker }) {
   const [open, setOpen] = useState(false);
   if (!options.fit.length) return null;
   return (
@@ -107,7 +106,7 @@ function StepOptionsToggle({ options, whyFor }: { options: StepOptions; whyFor: 
       <button className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? 'Hide options' : `Show ${options.fit.length} product option${options.fit.length > 1 ? 's' : ''}`}
       </button>
-      {open && <OptionList options={options} whyFor={whyFor} />}
+      {open && <OptionList options={options} whyFor={(p: RealProduct) => lineFor(ranker, p)} ranked />}
     </div>
   );
 }
@@ -117,13 +116,16 @@ function StepList({
   ids,
   slot,
   ctx,
-  whyFor,
+  ranker,
+  chosen,
 }: {
   steps: RecommendedStep[];
   ids: string[];
   slot: Slot;
   ctx: AnalysisContext;
-  whyFor: (p: RealProduct) => string | undefined;
+  ranker: Ranker;
+  /** Our default pick → the option chosen for this person. */
+  chosen: Map<string, string>;
 }) {
   return (
     <ol className="rec-list">
@@ -136,7 +138,7 @@ function StepList({
               <p className="rec-look">{s.lookFor}</p>
               {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
               {s.frequency && <p className="rec-freq">{s.frequency}</p>}
-              <StepOptionsToggle options={optionsIn(ids, s.productId, slot, ctx)} whyFor={whyFor} />
+              <StepOptionsToggle options={optionsIn(ids, chosen.get(s.productId) ?? s.productId, slot, ctx, ranker)} ranker={ranker} />
             </div>
           </li>
         );
@@ -163,8 +165,20 @@ export function QuizScreen({
 
   const skinRec = skin && recommendSkinRoutine(skin);
   const hairRec = hair && recommendHairRoutine(hair);
-  const skinIds = skinRec ? recommendationToRoutine(skinRec) : null;
-  const hairIds = hairRec ? hairRecommendationToRoutine(hairRec, (id) => catalogById(id)?.defaultStepOrder ?? 0) : [];
+  // Each step's best option for these answers (and budget), still clash-free.
+  const chosen = new Map<string, string>();
+  const sRanker = skin ? skinRanker(skin) : undefined;
+  const hRanker = hair ? hairRanker(hair) : undefined;
+  const skinIds = (() => {
+    if (!skinRec || !sRanker) return null;
+    const r = recommendationToRoutine(skinRec);
+    const am = personalizeRoutine(r.am, 'am', { skin: skin! }, sRanker, catalogById, chosen);
+    const pm = personalizeRoutine(r.pm, 'pm', { skin: skin!, am: am.map((id) => catalogById(id)!) }, sRanker, catalogById, chosen);
+    return { am, pm };
+  })();
+  const hairIds = hairRec && hRanker
+    ? personalizeRoutine(hairRecommendationToRoutine(hairRec, (id) => catalogById(id)?.defaultStepOrder ?? 0), 'wash', { profile: hair! }, hRanker, catalogById, chosen)
+    : [];
 
   return (
     <div className="screen">
@@ -192,16 +206,15 @@ export function QuizScreen({
           <LoadButton
             hasRoutine={store.hasOwnRoutine}
             onLoad={() => {
-              const r = recommendationToRoutine(skinRec);
-              store.setRoutine('am', r.am, true);
-              store.setRoutine('pm', r.pm, true);
+              store.setRoutine('am', skinIds!.am, true);
+              store.setRoutine('pm', skinIds!.pm, true);
               goTo('am');
             }}
           />
           <h2 className="slot-h"><SunIcon /> Morning</h2>
-          <StepList steps={skinRec.am} ids={skinIds!.am} slot="am" ctx={{ skin: skin! }} whyFor={(p) => whyForSkin(p, skin!)} />
+          <StepList steps={skinRec.am} ids={skinIds!.am} slot="am" ctx={{ skin: skin! }} ranker={sRanker!} chosen={chosen} />
           <h2 className="slot-h"><MoonIcon /> Night</h2>
-          <StepList steps={skinRec.pm} ids={skinIds!.pm} slot="pm" ctx={{ skin: skin!, am: skinIds!.am.map((id) => catalogById(id)!) }} whyFor={(p) => whyForSkin(p, skin!)} />
+          <StepList steps={skinRec.pm} ids={skinIds!.pm} slot="pm" ctx={{ skin: skin!, am: skinIds!.am.map((id) => catalogById(id)!) }} ranker={sRanker!} chosen={chosen} />
           {skinRec.notes.length > 0 && (
             <ul className="notes">
               {skinRec.notes.map((n) => <li key={n}>{n}</li>)}
@@ -243,7 +256,7 @@ export function QuizScreen({
                   <p className="rec-look">{s.lookFor}</p>
                   {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
                   <p className="rec-freq">{s.frequency}{!s.everyWash && ' · not in your everyday list'}</p>
-                  <StepOptionsToggle options={optionsIn(hairIds, s.productId, 'wash', { profile: hair! })} whyFor={(p) => whyForHair(p, hair!)} />
+                  <StepOptionsToggle options={optionsIn(hairIds, chosen.get(s.productId) ?? s.productId, 'wash', { profile: hair! }, hRanker!)} ranker={hRanker!} />
                 </div>
               </li>
             ))}
