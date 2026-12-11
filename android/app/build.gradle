@@ -10,6 +10,8 @@ android {
         // CI sets these from the run number so each build installs over the last.
         versionCode = Integer.parseInt(System.getenv("VERSION_CODE") ?: "1")
         versionName = "1.0." + (System.getenv("VERSION_CODE") ?: "0")
+        // Phones only: the reader's native code for emulators/Chromebooks (x86) adds ~23 MB.
+        ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
