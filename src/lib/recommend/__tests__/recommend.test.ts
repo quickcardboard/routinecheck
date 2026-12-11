@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { realFor } from '../../../data/realProducts';
 import { analyzeRoutine } from '../../engine/conflictEngine';
-import { seedById } from '../../../data/seedProducts';
+import { catalogById as seedById } from '../../../data/catalog';
 import {
   recommendSkinRoutine,
   recommendationToRoutine,
@@ -56,8 +57,8 @@ describe('skin questionnaire', () => {
     for (const concerns of concernSets()) {
       const rec = recommendSkinRoutine({ skinType: 'combination', sensitive: false, concerns, experience: 'experienced', wearsMakeup: false, minimal: false, pregnant: true });
       const ids = [...rec.am, ...rec.pm].map((s) => s.productId);
-      expect(ids).not.toContain('retinol-serum');
-      expect(ids).not.toContain('bha-liquid');
+      expect(ids).not.toContain(realFor('retinol-serum'));
+      expect(ids).not.toContain(realFor('bha-liquid'));
     }
   });
 
@@ -68,15 +69,26 @@ describe('skin questionnaire', () => {
 
   it('puts retinoids only at night and splits acids onto alternate nights', () => {
     const rec = recommendSkinRoutine({ skinType: 'combination', sensitive: false, concerns: ['aging', 'acne'], experience: 'some', wearsMakeup: false, minimal: false });
-    expect(rec.am.some((s) => s.productId === 'retinol-serum')).toBe(false);
-    expect(rec.pm.some((s) => s.productId === 'retinol-serum')).toBe(true);
+    expect(rec.am.some((s) => s.productId === realFor('retinol-serum'))).toBe(false);
+    expect(rec.pm.some((s) => s.productId === realFor('retinol-serum'))).toBe(true);
     expect(rec.pm.some((s) => s.label.includes('alternate'))).toBe(true);
-    expect(recommendationToRoutine(rec).pm).not.toContain('bha-liquid');
+    expect(recommendationToRoutine(rec).pm).not.toContain(realFor('bha-liquid'));
   });
 
-  it('matches makeup base to a silicone sunscreen', () => {
-    const rec = recommendSkinRoutine({ skinType: 'normal', sensitive: true, concerns: [], experience: 'beginner', wearsMakeup: true, minimal: false });
-    expect(rec.am.map((s) => s.productId)).toContain('silicone-foundation');
+  it('matches the makeup base to the sunscreen base', () => {
+    // Oily skin + makeup gets a silicone sunscreen, so silicone makeup on top.
+    const oily = recommendSkinRoutine({ skinType: 'oily', sensitive: false, concerns: [], experience: 'beginner', wearsMakeup: true, minimal: false });
+    expect(oily.am.map((s) => s.productId)).toContain(realFor('silicone-foundation'));
+    // Sensitive skin gets a mineral sunscreen (water-based), so a water-based tint.
+    const sensitive = recommendSkinRoutine({ skinType: 'normal', sensitive: true, concerns: [], experience: 'beginner', wearsMakeup: true, minimal: false });
+    expect(sensitive.am.map((s) => s.productId)).toContain(realFor('water-foundation'));
+  });
+
+  it('recommends a real product for every step', () => {
+    for (const skinType of SKIN) {
+      const rec = recommendSkinRoutine({ skinType, sensitive: false, concerns: ['acne', 'aging'], experience: 'some', wearsMakeup: true, minimal: false });
+      for (const s of [...rec.am, ...rec.pm]) expect(s.productId).toMatch(/^r-/);
+    }
   });
 });
 

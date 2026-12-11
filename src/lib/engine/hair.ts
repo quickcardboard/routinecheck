@@ -44,7 +44,7 @@ export const isProtein = (i: string) =>
 
 export const DRYING_ALCOHOLS = new Set(['alcohol denat', 'alcohol denat.', 'alcohol', 'sd alcohol 40', 'sd alcohol', 'isopropyl alcohol', 'ethanol']);
 
-export const ANTI_DANDRUFF = new Set(['zinc pyrithione', 'piroctone olamine', 'ketoconazole', 'selenium sulfide', 'climbazole', 'coal tar', 'salicylic acid', 'sulfur']);
+export const ANTI_DANDRUFF = new Set(['zinc pyrithione', 'pyrithione zinc', 'piroctone olamine', 'ketoconazole', 'selenium sulfide', 'climbazole', 'coal tar', 'salicylic acid', 'sulfur']);
 
 /** Conditioning agents made for hair (rare in face care). */
 const HAIR_QUATS = new Set([

@@ -58,7 +58,10 @@ export interface Product {
   pillingRiskScore: 0 | 1 | 2 | 3;
   activeGroups: ActiveGroup[];
   rawIngredients: string[];
-  source?: 'sample' | 'barcode' | 'ocr' | 'paste';
+  source?: 'sample' | 'catalog' | 'barcode' | 'ocr' | 'paste';
+  /** Catalog products: where to buy and where the ingredient list came from. */
+  shopUrl?: string;
+  sourceUrl?: string;
   barcode?: string;
   imageUrl?: string;
   affiliateUrl?: string;

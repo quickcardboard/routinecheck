@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { seedById } from '../data/seedProducts';
+import { catalogById } from '../data/catalog';
+import type { Product } from '../lib/engine/types';
 import { HAIR_QUESTIONS, hairRecommendationToRoutine, recommendHairRoutine, type HairAnswers } from '../lib/recommend/hairQuiz';
 import type { Slot } from '../lib/engine/types';
 import {
@@ -87,7 +88,7 @@ function StepList({ steps }: { steps: RecommendedStep[] }) {
   return (
     <ol className="rec-list">
       {steps.map((s, n) => {
-        const p = seedById(s.productId)!;
+        const p = catalogById(s.productId)!;
         return (
           <li key={n} className="rec">
             <div className="rec-n">{n + 1}</div>
@@ -96,10 +97,7 @@ function StepList({ steps }: { steps: RecommendedStep[] }) {
               <p className="rec-look">{s.lookFor}</p>
               {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
               {s.frequency && <p className="rec-freq">{s.frequency}</p>}
-              <div className="rec-example">
-                <span className="muted">Example: {p.name}</span>
-                <BaseBadge base={p.baseType} />
-              </div>
+              <ProductPick p={p} />
             </div>
           </li>
         );
@@ -188,7 +186,7 @@ export function QuizScreen({
             hasRoutine={store.hasOwnHairRoutine}
             what="wash-day routine"
             onLoad={() => {
-              store.setRoutine('wash', hairRecommendationToRoutine(hairRec, (id) => seedById(id)?.defaultStepOrder ?? 0));
+              store.setRoutine('wash', hairRecommendationToRoutine(hairRec, (id) => catalogById(id)?.defaultStepOrder ?? 0));
               goTo('wash');
             }}
           />
@@ -202,9 +200,7 @@ export function QuizScreen({
                   <p className="rec-look">{s.lookFor}</p>
                   {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
                   <p className="rec-freq">{s.frequency}{!s.everyWash && ' · not in your everyday list'}</p>
-                  <div className="rec-example">
-                    <span className="muted">Example: {seedById(s.productId)?.name}</span>
-                  </div>
+                  <ProductPick p={catalogById(s.productId)!} />
                 </div>
               </li>
             ))}
@@ -216,6 +212,12 @@ export function QuizScreen({
           )}
           <button className="btn btn-ghost block" onClick={() => { setHair(null); setRun(run + 1); }}>Retake quiz</button>
         </div>
+      )}
+      {(skinRec || hairRec) && (
+        <p className="disclaimer">
+          Our picks are real products whose full ingredient lists pass every check in this app. Shop opens a store search.
+          Formulas change and can differ by country, so check the label before you buy.
+        </p>
       )}
       <p className="disclaimer">General guidance, not medical advice. For persistent skin or scalp issues, see a dermatologist.</p>
     </div>
@@ -242,6 +244,22 @@ function LoadButton({ hasRoutine, onLoad, what = 'routine' }: { hasRoutine: bool
         <button className="btn btn-ghost grow" onClick={() => setAsking(false)}>Keep mine</button>
         <button className="btn btn-primary grow" onClick={onLoad}>Replace</button>
       </div>
+    </div>
+  );
+}
+
+/** The product we recommend for a step, with where to buy it. */
+function ProductPick({ p }: { p: Product }) {
+  return (
+    <div className="rec-example">
+      <span className="rec-pick">
+        <span className="muted">Our pick:</span> <strong>{p.brand}</strong> {p.name}
+      </span>
+      {p.shopUrl && (
+        <a className="shop-link" href={p.shopUrl} target="_blank" rel="noopener noreferrer sponsored">
+          Shop
+        </a>
+      )}
     </div>
   );
 }

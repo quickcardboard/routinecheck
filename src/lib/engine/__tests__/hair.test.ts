@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../../data/presets';
-import { SEED_PRODUCTS, seedById } from '../../../data/seedProducts';
+import { SEED_PRODUCTS } from '../../../data/seedProducts';
+import { catalogById } from '../../../data/catalog';
 import { HAIR_QUESTIONS, hairRecommendationToRoutine, recommendHairRoutine, type HairAnswers } from '../../recommend/hairQuiz';
 import { slotFor } from '../../store';
 import { analyzeRoutine } from '../conflictEngine';
@@ -9,7 +10,7 @@ import { guessHairCategory } from '../hair';
 import { buildProduct, guessCategoryFromName, parseIngredientList } from '../parser';
 import type { Product } from '../types';
 
-const seed = (id: string) => seedById(id)!;
+const seed = (id: string) => catalogById(id)!;
 const badges = (ids: string[], profile?: HairAnswers, slot: 'wash' | 'refresh' = 'wash') =>
   analyzeRoutine(ids.map(seed), slot, undefined, { profile }).conflicts.map((c) => c.shortBadge);
 
@@ -110,7 +111,9 @@ describe('hair quiz routines', () => {
         for (const scalp of values('scalp'))
           for (const concerns of concernSets) {
             const a = { pattern, length, thickness, scalp, concerns } as HairAnswers;
-            const ids = hairRecommendationToRoutine(recommendHairRoutine(a), order);
+            const rec = recommendHairRoutine(a);
+            for (const s of rec.steps) expect(s.productId).toMatch(/^r-/);
+            const ids = hairRecommendationToRoutine(rec, order);
             expect(ids.length).toBeGreaterThanOrEqual(2);
             const products: Product[] = ids.map(seed);
             const issues = analyzeRoutine(products, 'wash', undefined, { profile: a }).conflicts;

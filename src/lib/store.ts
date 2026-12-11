@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SEED_PRODUCTS } from '../data/seedProducts';
+import { CATALOG } from '../data/catalog';
 import { areaOfCategory, areaOfSlot, CATEGORY_ORDER, isHair, type Product, type Slot } from './engine/types';
 import { autoSortRoutine } from './engine/conflictEngine';
 import { guessHairCategory, guessHairCategoryFromName, type HairProfile } from './engine/hair';
@@ -88,7 +88,7 @@ export function useRoutineStore() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [state]);
 
-  const allProducts = useMemo(() => [...state.custom, ...SEED_PRODUCTS], [state.custom]);
+  const allProducts = useMemo(() => [...state.custom, ...CATALOG], [state.custom]);
   const byId = useMemo(() => new Map(allProducts.map((p) => [p.id, p])), [allProducts]);
 
   const listFor = (s: State, slot: Slot) => (s.demo && s.demo.slot === slot ? s.demo.entries : s[slot]);

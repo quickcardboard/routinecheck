@@ -1,4 +1,4 @@
-import { SEED_PRODUCTS } from '../data/seedProducts';
+import { CATALOG } from '../data/catalog';
 import { hasAntiDandruff, hasBuildupSilicone, hasProtein, hasSulfate, highDryingAlcohol } from '../lib/engine/hair';
 import type { ConflictResult, Product } from '../lib/engine/types';
 import { BaseBadge, SEVERITY_STYLE, Sheet } from './ui';
@@ -16,7 +16,7 @@ function findSwaps(conflict: ConflictResult, a: Item | undefined, b: Item | unde
   const target = b ?? a;
   if (!target) return [];
   const other = b ? a : undefined;
-  return SEED_PRODUCTS.filter((p) => {
+  return CATALOG.filter((p) => {
     if (p.category !== target.product.category || p.id === target.product.id) return false;
     if (conflict.severity === 'pilling_warning' || conflict.shortBadge === 'MILD PILLING') {
       if (other && p.baseType !== other.product.baseType) return false;
@@ -61,7 +61,7 @@ export function ConflictSheet({
   const swaps = conflict.severity === 'order_error' || conflict.addCategory ? [] : findSwaps(conflict, a, b);
   const rank = (id: string) => (preferred.includes(id) ? 0 : 1);
   const adds = conflict.addCategory
-    ? SEED_PRODUCTS.filter((p) => p.category === conflict.addCategory).sort((x, y) => rank(x.id) - rank(y.id)).slice(0, 3)
+    ? CATALOG.filter((p) => p.category === conflict.addCategory).sort((x, y) => rank(x.id) - rank(y.id)).slice(0, 3)
     : [];
   const swapTarget = b ?? a;
 

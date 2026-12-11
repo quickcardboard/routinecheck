@@ -1,4 +1,5 @@
-import { seedById } from '../../data/seedProducts';
+import { catalogById } from '../../data/catalog';
+import { realFor } from '../../data/realProducts';
 import { CATEGORY_LABEL, type Product, type ProductCategory } from '../engine/types';
 
 export type SkinType = 'oily' | 'dry' | 'combination' | 'normal';
@@ -105,9 +106,11 @@ const step = (
   lookFor: string,
   extra: Partial<Pick<RecommendedStep, 'avoid' | 'frequency' | 'label'>> = {},
 ): RecommendedStep => {
-  const p = seedById(productId) as Product;
+  // Recommend the real product that stands in for this sample formula.
+  const id = realFor(productId);
+  const p = catalogById(id) as Product;
   const label = extra.label ?? (p.category === 'serum_water' ? 'Serum' : CATEGORY_LABEL[p.category]);
-  return { category: p.category, lookFor, productId, ...extra, label };
+  return { category: p.category, lookFor, productId: id, ...extra, label };
 };
 
 /**
@@ -174,7 +177,7 @@ export function recommendSkinRoutine(a: SkinAnswers): SkinRecommendation {
 
   // ---------- Makeup: match base to sunscreen ----------
   if (a.wearsMakeup) {
-    const spfBase = seedById(sunscreen.productId)!.baseType;
+    const spfBase = catalogById(sunscreen.productId)!.baseType;
     if (spfBase === 'silicone') {
       if (!a.minimal) am.push(step('silicone-primer', 'Silicone primer — matches your silicone sunscreen.', { label: 'Primer (optional)' }));
       am.push(step('silicone-foundation', 'Silicone-based foundation (dimethicone / cyclopentasiloxane near the top) to avoid pilling over your SPF.'));
@@ -224,7 +227,7 @@ export function recommendSkinRoutine(a: SkinAnswers): SkinRecommendation {
 
   // A BHA cleanser is fine in the AM but would stack with a PM retinoid.
   const pmCleanser =
-    primary?.productId === 'retinol-serum' && cleanser.productId === 'bha-cleanser'
+    primary?.productId === realFor('retinol-serum') && cleanser.productId === realFor('bha-cleanser')
       ? step('gel-cleanser', 'Gentle gel cleanser at night (no acids on retinol nights).')
       : cleanser;
   const pmClean = a.wearsMakeup

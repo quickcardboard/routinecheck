@@ -14,7 +14,7 @@ import {
 import type { RoutineStore } from '../lib/store';
 import { HAIR_QUESTIONS, recommendHairRoutine } from '../lib/recommend/hairQuiz';
 import { recommendSkinRoutine, SKIN_QUESTIONS } from '../lib/recommend/skinQuiz';
-import { seedById } from '../data/seedProducts';
+import { catalogById } from '../data/catalog';
 import { AddSheet } from './AddSheet';
 import { ConflictSheet } from './ConflictSheet';
 import { ExportButton } from './ExportCard';
@@ -177,7 +177,12 @@ export function RoutineScreen({
                     <BaseBadge base={product.baseType} />
                   </div>
                   <div className="card-name">{product.name}</div>
-                  <div className="card-brand">{product.brand}</div>
+                  <div className="card-brand">
+                    {product.brand}
+                    {product.shopUrl && (
+                      <a className="shop-link" href={product.shopUrl} target="_blank" rel="noopener noreferrer sponsored">Shop</a>
+                    )}
+                  </div>
                   {worst && !shownOnConnector && (
                     <button className="mini-badge" style={{ background: SEVERITY_STYLE[worst.severity].color }} onClick={() => setOpenConflict(worst)}>
                       {worst.shortBadge}
@@ -267,7 +272,7 @@ export function RoutineScreen({
           onSwap={(key, productId) => store.replace(slot, key, productId)}
           preferred={preferred}
           onAdd={(productId) => {
-            const p = seedById(productId);
+            const p = catalogById(productId);
             if (p) store.addProduct(slot, p);
             setOpenConflict(null);
           }}

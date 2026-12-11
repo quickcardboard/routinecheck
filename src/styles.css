@@ -500,3 +500,7 @@ label.btn { cursor: pointer; }
 }
 .results-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .empty-profile .btn { white-space: nowrap; flex: none; }
+.rec-pick { font-size: 14px; }
+.shop-link { margin-left: auto; flex: none; font-size: 12px; font-weight: 700; color: var(--rose-deep); text-decoration: none;
+  border: 1px solid var(--blush-2); border-radius: 999px; padding: 3px 10px; background: #fff; }
+.card-brand .shop-link { margin-left: 8px; padding: 1px 8px; font-size: 11px; }

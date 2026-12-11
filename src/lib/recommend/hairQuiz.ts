@@ -1,3 +1,4 @@
+import { realFor } from '../../data/realProducts';
 /**
  * Hair questionnaire → routine of product TYPES and ingredients to look for.
  * Deterministic and deliberately mainstream: no product database for hair yet.
@@ -232,7 +233,8 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (has('color')) notes.push('Wash with lukewarm or cool water — hot water fades color faster.');
   if (a.scalp === 'flaky') notes.push('If flaking doesn’t improve after 4 weeks of anti-dandruff shampoo, check with a dermatologist.');
 
-  return { washFrequency, steps, notes };
+  // Recommend the real product that stands in for each sample formula.
+  return { washFrequency, steps: steps.map((s) => ({ ...s, productId: realFor(s.productId) })), notes };
 }
 
 /** The every-wash steps as a wash-day routine (sample product ids, in order). */
