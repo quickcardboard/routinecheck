@@ -209,7 +209,6 @@ export function RoutineScreen({
         </div>
       )}
 
-      {area === 'hair' && <HairGuide slot={slot} />}
 
       {analysis.conflicts.length > 0 && (
         <section className="issues">
@@ -279,40 +278,5 @@ function HairProfileCard({ store, onTakeQuiz }: { store: RoutineStore; onTakeQui
       </div>
       <button className="link-btn" onClick={onTakeQuiz}>Retake</button>
     </div>
-  );
-}
-
-const WASH_STEPS: [string, string][] = [
-  ['Shampoo', 'Massage into the scalp; let the suds rinse through the lengths. Twice if you use a lot of product.'],
-  ['Conditioner or mask', 'Mid-lengths to ends. Masks replace conditioner once a week; leave 5–20 minutes.'],
-  ['Leave-in', 'On towel-dried hair, squeezed out with a T-shirt or microfiber towel.'],
-  ['Heat protectant', 'Before any blow-dryer, straightener or curling iron.'],
-  ['Stylers', 'Mousse at the roots for volume; cream or gel on curls, scrunched in while wet.'],
-  ['Oil or serum', 'A few drops on the ends to smooth and seal. Keep it away from fine roots.'],
-  ['Hairspray', 'Last, from about 25 cm / 10 in away.'],
-];
-const REFRESH_STEPS: [string, string][] = [
-  ['Dry shampoo', 'At the roots, from 15–20 cm away. Wait a minute, then massage and brush out.'],
-  ['Refresh', 'Mist curls with water or leave-in spray to revive them.'],
-  ['Scalp care', 'Scalp serums go on a clean, dry scalp, parted in sections.'],
-  ['Smooth', 'A drop of oil or serum on frizzy ends.'],
-];
-
-/** How a hair routine goes, step by step. */
-function HairGuide({ slot }: { slot: Slot }) {
-  const steps = slot === 'refresh' ? REFRESH_STEPS : WASH_STEPS;
-  return (
-    <details className="hair-guide">
-      <summary>{slot === 'refresh' ? 'In-between days: how to' : 'Wash day: the right order'}</summary>
-      <ol>
-        {steps.map(([t, d]) => (
-          <li key={t}>
-            <strong>{t}</strong>
-            <span>{d}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="tiny muted">You don’t need every step. Skip what your hair doesn’t need.</p>
-    </details>
   );
 }
