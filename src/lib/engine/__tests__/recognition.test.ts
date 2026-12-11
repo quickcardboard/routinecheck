@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyBaseType, detectActives, guessCategory, guessCategoryFromLabelText, isKnownIngredient, parseIngredientList, pillingScore } from '../parser';
+import { classifyBaseType, detectActives, guessCategory, guessCategoryFromLabelText, isKnownIngredient, parseIngredientList, pillingScore, trimTrailingJunk } from '../parser';
 import { isFilmFormer, isSilicone } from '../ingredientsDictionary';
 
 describe('ingredient recognition', () => {
@@ -163,5 +163,16 @@ describe('Real bottles from testing', () => {
   it('does not take an address line as ingredients', () => {
     const l = parseIngredientList('Ingredients: Water, Glycerin, Benzyl Alcohol\nLAKME COSMETICS S.L. Ref: 44631 Provença, 55. 08029 BARCELONA', { fuzzy: true });
     expect(l).toEqual(['water', 'glycerin', 'benzyl alcohol']);
+  });
+});
+
+describe('Text after the list', () => {
+  it('drops label prose and addresses read past the end of the list', () => {
+    expect(trimTrailingJunk(['phenoxyethanol', 'fragrance', 'citronellol', 'limonene', 'linalool', 'warng:flammable. contentsunder', 'scan be', 'cone'])).toEqual(['phenoxyethanol', 'fragrance', 'citronellol', 'limonene', 'linalool']);
+    expect(trimTrailingJunk(['hydroxycitronellal', 'citronellol', 'alaide de materiaux americains et importes', 'demert brandsdistr.utz'])).toEqual(['hydroxycitronellal', 'citronellol']);
+    expect(trimTrailingJunk(['methylisothiazolinone', 'benzyl alcohol', 'akme'])).toEqual(['methylisothiazolinone', 'benzyl alcohol']);
+  });
+  it('keeps unrecognised names that look like ingredients', () => {
+    expect(trimTrailingJunk(['glycerin', 'tetramethyl acetyloctahydronaphthalenes', 'opuntia ficus-indica stem extract'])).toEqual(['glycerin', 'tetramethyl acetyloctahydronaphthalenes', 'opuntia ficus-indica stem extract']);
   });
 });

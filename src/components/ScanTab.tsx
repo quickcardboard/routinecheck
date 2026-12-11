@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { guessCategoryFromLabelText, isKnownIngredient, parseIngredientList, scoreIngredientList } from '../lib/engine/parser';
+import { guessCategoryFromLabelText, isKnownIngredient, parseIngredientList, scoreIngredientList, trimTrailingJunk } from '../lib/engine/parser';
 import { hasCjk } from '../lib/engine/cjkInci';
 import { FlashlightIcon, ImageIcon } from './icons';
 import type { Product, ProductCategory } from '../lib/engine/types';
@@ -53,7 +53,9 @@ const forLang = (list: string[], lang: OcrLang) =>
 const dropNoise = (list: string[]) => {
   const known = list.filter(isKnownIngredient).length;
   const unknownCjk = list.filter((i) => !isKnownIngredient(i) && hasCjk(i)).length;
-  return unknownCjk > known / 3 ? list.filter((i) => isKnownIngredient(i) || !hasCjk(i)) : list;
+  const kept = unknownCjk > known / 3 ? list.filter((i) => isKnownIngredient(i) || !hasCjk(i)) : list;
+  // Merged reads can each run on past the list: trim what follows the last real name.
+  return trimTrailingJunk(kept);
 };
 const parseFor = (text: string, lang: OcrLang) => forLang(parseIngredientList(text, { fuzzy: true }), lang);
 const TRANSLATED: Record<OcrLang, ScanDraft['translatedFrom']> = { eng: undefined, kor: 'Korean', jpn: 'Japanese' };

@@ -481,6 +481,43 @@ function repairMissingCommas(seg: string, fuzzy: boolean): string[] {
  * that is already present. Only dictionary-recognized items are merged in, so
  * OCR noise from individual frames doesn't accumulate.
  */
+/**
+ * Does an unrecognised name at least look like an ingredient? Its words are
+ * (close to) words used in real INCI names, or shaped like them ("-ate",
+ * "extract", "PEG-"). Label prose, addresses and OCR noise are not.
+ */
+export function looksLikeInci(name: string): boolean {
+  if (isKnownIngredient(name) || hasCjk(name)) return true;
+  const words = name.toLowerCase().split(/[\s/,()-]+/).filter((w) => /[a-z]/.test(w));
+  if (!words.length || words.length > 6) return false;
+  const V = knownWords();
+  const inciWord = (w: string) => {
+    if (/^(peg|ppg|ci|c\d+|poly\w*|sodium|potassium|disodium|magnesium|calcium|zinc|hydrogenated|hydrolyzed)$/.test(w)) return true;
+    if (w.length < 5) return false;
+    if (V.has(w)) return true;
+    if (/(extract|oil|butter|wax|acid|ate|ide|ine|ol|one|ene|ane|ium|yl|ose|ein|amine|ester|polymer|glycol|glycerin|ferment|filtrate|powder|juice|water)$/.test(w)) return true;
+    const maxD = w.length >= 8 ? 2 : 1;
+    for (const v of V) if (Math.abs(v.length - w.length) <= maxD && levenshtein(w, v, maxD) <= maxD) return true;
+    return false;
+  };
+  // Botanicals end in the plant part or preparation: "Opuntia Ficus-Indica Stem Extract".
+  if (/^(extract|oil|butter|wax|juice|water|powder|seed|leaf|root|flower|fruit|stem|bark|peel|kernel|filtrate|ferment|callus|culture|lysate|gum|resin)$/.test(words[words.length - 1]) && words.length >= 2) return true;
+  // Most of its words, not one: "alaide de materiaux americains" has an "-ide".
+  const long = words.filter((w) => w.length >= 3);
+  return long.length > 0 && long.filter(inciWord).length * 2 >= long.length;
+}
+
+/**
+ * OCR runs on past the list into directions, warnings and addresses. Drop
+ * the trailing items that aren't ingredients ("warng:flammable", "scan be",
+ * "demert brandsdistr"), stopping at the last real name.
+ */
+export function trimTrailingJunk(list: string[]): string[] {
+  let lastKnown = list.length - 1;
+  while (lastKnown >= 0 && !isKnownIngredient(list[lastKnown])) lastKnown--;
+  return [...list.slice(0, lastKnown + 1), ...list.slice(lastKnown + 1).filter(looksLikeInci)];
+}
+
 export function mergeIngredientLists(base: string[], next: string[]): string[] {
   const out = [...base];
   const canon = (x: string) => (x === 'parfum' ? 'fragrance' : x);
@@ -677,7 +714,7 @@ function listFromBody(body: string, actives: string[], fuzzy: boolean): string[]
     seen.add(name);
     out.push(name);
   }
-  return out;
+  return fuzzy ? trimTrailingJunk(out) : out;
 }
 
 /** How convincing a parsed list is (used by the auto label scanner). */

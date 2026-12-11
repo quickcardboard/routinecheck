@@ -258,6 +258,7 @@ function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; 
         <details className="review-photo">
           <summary>Compare with your photo ({ings.length} ingredient{ings.length === 1 ? '' : 's'} read)</summary>
           <img src={draft.photoUrl} alt="The label photo that was read" />
+          <a className="tiny" href={draft.photoUrl} download="label-photo.jpg">Save photo</a>
         </details>
       ) : (
         draft.imageUrl && <img src={draft.imageUrl} alt="" className="review-img" crossOrigin="anonymous" />
