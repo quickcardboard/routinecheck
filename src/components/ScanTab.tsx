@@ -9,6 +9,7 @@ import {
   OCR_LANG_LABEL,
   analyzePhoto,
   capturePhoto,
+  FrameKeeper,
   languageHintFromBarcode,
   prewarmOcr,
   preprocess,
@@ -84,6 +85,7 @@ export function ScanTab({
   const streamRef = useRef<MediaStream | null>(null);
   const doneRef = useRef(false);
   const shootingRef = useRef(false);
+  const keeperRef = useRef<FrameKeeper | null>(null);
   /** Bumped on every new photo/retake: results of an older photo are ignored. */
   const genRef = useRef(0);
   /** Auto-capture is on until the user takes or retakes a photo themselves. */
@@ -174,8 +176,10 @@ export function ScanTab({
     }
     if (!video || shootingRef.current || doneRef.current || !video.videoWidth) return;
     shootingRef.current = true;
+    // No vibration before the shot: it shakes the phone. Frames from just
+    // before the tap are used, so the tap itself can't blur the photo.
+    const bitmap = await capturePhoto(video, streamRef.current?.getVideoTracks()[0], keeperRef.current ?? undefined);
     navigator.vibrate?.(40);
-    const bitmap = await capturePhoto(video, streamRef.current?.getVideoTracks()[0]);
     await readPhoto(bitmap, CROP);
   };
 
@@ -243,6 +247,8 @@ export function ScanTab({
         const video = videoRef.current!;
         video.srcObject = stream;
         await video.play();
+        keeperRef.current?.stop();
+        keeperRef.current = new FrameKeeper(video);
         const track = stream.getVideoTracks()[0];
         const caps = (track.getCapabilities?.() ?? {}) as MediaTrackCapabilities & { torch?: boolean; focusMode?: string[] };
         if (caps.focusMode?.includes('continuous')) {
@@ -276,6 +282,14 @@ export function ScanTab({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // While the camera is live, keep the sharpest frames of the last moment.
+  useEffect(() => {
+    const keeper = keeperRef.current;
+    if (phase !== 'live' || !keeper) return;
+    keeper.start();
+    return () => keeper.stop();
+  }, [phase, loopRun]);
 
   // Live watch: quick reads only to notice an ingredient list, then take a photo.
   useEffect(() => {

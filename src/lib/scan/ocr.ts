@@ -175,37 +175,114 @@ export function recognizeCanvas(canvas: HTMLCanvasElement, mode: OcrMode = 'bloc
   return job;
 }
 
+type Shot = { bitmap: ImageBitmap; score: number; at: number };
+
 /**
- * A still photo for thorough reading. Uses the camera's full-resolution photo
- * mode where the browser supports it (much sharper than a video frame).
+ * Watches the live camera and keeps the sharpest recent frames, so a photo can
+ * come from the moment *before* the tap (tapping and vibrating shake the phone,
+ * and some cameras refocus when asked for a photo).
  */
-export async function capturePhoto(video: HTMLVideoElement, track?: MediaStreamTrack): Promise<ImageBitmap> {
+export class FrameKeeper {
+  private shots: Shot[] = [];
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private busy = false;
+  constructor(private video: HTMLVideoElement, private keepMs = 1500, private everyMs = 180) {}
+
+  start() {
+    if (this.timer) return;
+    this.timer = setInterval(() => void this.tick(), this.everyMs);
+  }
+
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.clear();
+  }
+
+  clear() {
+    this.shots.forEach((s) => s.bitmap.close());
+    this.shots = [];
+  }
+
+  private async tick() {
+    const v = this.video;
+    if (this.busy || v.readyState < 2 || !v.videoWidth) return;
+    this.busy = true;
+    try {
+      const now = performance.now();
+      this.shots = this.shots.filter((s) => {
+        if (now - s.at <= this.keepMs) return true;
+        s.bitmap.close();
+        return false;
+      });
+      const score = sharpness(v, v.videoWidth, v.videoHeight);
+      // Only grab a full frame if it beats one of the (at most 2) kept frames.
+      const worst = this.shots.reduce((m, s) => (s.score < m.score ? s : m), this.shots[0]);
+      if (this.shots.length < 2 || score > worst.score) {
+        const bitmap = await createImageBitmap(v);
+        if (this.shots.length >= 2) {
+          worst.bitmap.close();
+          this.shots = this.shots.filter((s) => s !== worst);
+        }
+        this.shots.push({ bitmap, score, at: now });
+      }
+    } catch {
+      /* frame not ready */
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Hands over the sharpest recent frame (the caller owns and closes it). */
+  takeBest(): Shot | null {
+    if (!this.shots.length) return null;
+    const best = this.shots.reduce((m, s) => (s.score > m.score ? s : m));
+    this.shots = this.shots.filter((s) => s !== best);
+    return best;
+  }
+}
+
+/**
+ * A still photo for thorough reading: the sharpest of the frames from just
+ * before the tap and a few just after. The camera's full-resolution photo mode
+ * is only used when it came out at least as sharp (it can refocus and blur).
+ */
+export async function capturePhoto(video: HTMLVideoElement, track?: MediaStreamTrack, keeper?: FrameKeeper): Promise<ImageBitmap> {
+  const shots: { bitmap: ImageBitmap; score: number }[] = [];
+  const before = keeper?.takeBest();
+  if (before) shots.push(before);
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 120));
+    try {
+      const bitmap = await createImageBitmap(video);
+      shots.push({ bitmap, score: sharpness(bitmap, bitmap.width, bitmap.height) });
+    } catch {
+      /* skip */
+    }
+  }
+  shots.sort((a, b) => b.score - a.score);
+  shots.slice(1).forEach((s) => s.bitmap.close());
+  let best = shots[0];
+
   const IC = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => { takePhoto(): Promise<Blob> } }).ImageCapture;
-  if (IC && track) {
+  if (IC && track && track.readyState === 'live') {
     try {
       const blob = await Promise.race([
         new IC(track).takePhoto(),
         new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 2500)),
       ]);
-      return await createImageBitmap(blob);
+      const photo = await createImageBitmap(blob);
+      const score = sharpness(photo, photo.width, photo.height);
+      if (!best || score >= best.score) {
+        best?.bitmap.close();
+        best = { bitmap: photo, score };
+      } else photo.close();
     } catch {
-      /* fall back to the video frames */
+      /* no photo mode: the video frames will do */
     }
   }
-  // No photo mode (e.g. iPhone Safari): keep the sharpest of a few video frames.
-  let best: ImageBitmap | null = null;
-  let bestScore = -1;
-  for (let i = 0; i < 5; i++) {
-    if (i) await new Promise((r) => setTimeout(r, 110));
-    const frame = await createImageBitmap(video);
-    const score = sharpness(frame, frame.width, frame.height);
-    if (score > bestScore) {
-      best?.close();
-      best = frame;
-      bestScore = score;
-    } else frame.close();
-  }
-  return best!;
+  if (!best) return createImageBitmap(video);
+  return best.bitmap;
 }
 
 /**
@@ -213,7 +290,7 @@ export async function capturePhoto(video: HTMLVideoElement, track?: MediaStreamT
  * the centre). Higher = crisper text; a blurry or moving frame scores low.
  */
 export function sharpness(source: CanvasImageSource, srcW: number, srcH: number): number {
-  const w = 320;
+  const w = 480;
   const h = Math.max(1, Math.round((w * srcH * 0.6) / (srcW * 0.8)));
   const c = document.createElement('canvas');
   c.width = w;
