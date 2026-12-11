@@ -4,6 +4,8 @@
  * frame contains a real ingredient list during auto-scan.
  */
 export const COMMON_INCI: string[] = [
+  // shampoo & conditioner (hair-care labels)
+  'cocamide mea', 'cocamide dea', 'guar hydroxypropyltrimonium chloride', 'hydroxypropyl guar hydroxypropyltrimonium chloride', 'polyquaternium-10', 'polyquaternium-7', 'amodimethicone', 'behentrimonium chloride', 'cetrimonium chloride', 'cocamidopropyl hydroxysultaine', 'glycol distearate', 'zinc pyrithione', 'piroctone olamine', 'sodium xylenesulfonate', 'methylchloroisothiazolinone', 'ammonium lauryl sulfate', 'ammonium laureth sulfate', 'sodium c14-16 olefin sulfonate', 'stearamidopropyl dimethylamine', 'hydrolyzed keratin', 'peg-55 propylene glycol oleate', 'laureth-4', 'trideceth-6',
   // added for Japanese/Korean sunscreen labels
   'aluminum hydroxide', 'bht', 'dextrin palmitate', 'diisopropyl sebacate', 'glyceryl behenate', 'hydrogen dimethicone', 'isostearic acid', 'peg-12', 'pentasodium pentetate', 'polysilicone-9', 'sodium stearoyl glutamate', 'sorbitan distearate', 'sorbitan sesquiisostearate', 'stearoyl glutamic acid', 'triethoxycaprylylsilane', 'triethylhexanoin', 'xylitol',
   // solvents / humectants

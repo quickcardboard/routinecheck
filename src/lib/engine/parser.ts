@@ -152,6 +152,11 @@ export function normalizeIngredient(raw: string, fuzzy = false): string {
   if (/[/\\]/.test(s)) {
     const parts = s.split(/\s*[/\\]\s*/);
     if (parts.some((p) => p === 'water' || p === 'aqua' || p === 'eau')) s = 'water';
+    // Bilingual "Parfum/Fragrance", "Huile/Oil": keep the part we know.
+    else if (!isKnownIngredient(s) && parts.every((p) => isKnownIngredient(p) || !p.includes(' '))) {
+      const hit = parts.find((p) => p === 'fragrance' || p === 'parfum') ? 'fragrance' : parts.find((p) => isKnownIngredient(p));
+      if (hit) s = hit;
+    }
   }
 
   if (fuzzy) {
@@ -257,7 +262,7 @@ const APPROX_KEYS: [string, string][] = CJK_KEYS.filter((k) => k.length >= 3 && 
 
 /** Where the ingredient list ends on a package: warnings, directions, address… */
 const STOP_MARKERS =
-  /\b(may contain|peut contenir|warnings?|directions|how to use|other information|questions\b|distributed by|dist\.? by|manufactured (by|for)|mfd\.? (by|for)|made in|product of|keep out of reach|for external use|caution|net wt|net\.? wt|best before|exp(iry|iration)?\b|lot\b|batch\b|www\.|https?:)|\+\/-|\[\+\/-\]|사용시의?주의사항|주의사항|사용방법|사용법|제조업자|제조판매업자|책임판매업자|제조번호|사용기한|내용량|원산지|제조국|고객상담|使用上の注意|ご使用上の注意|ご注意|使用方法|使い方|製造販売元|発売元|販売元|内容量|原産国|お問い?合わ?せ|株式会社|〒/i;
+  /\b(may contain|peut contenir|warnings?|directions|how to use|other information|questions\b|distributed by|dist\.? by|manufactured (by|for)|mfd\.? (by|for)|made in|product of|keep out of reach|for external use|caution|net wt|net\.? wt|best before|exp(iry|iration)?\b|lot\b|batch\b|www\.|https?:|f[.\s]*[il1]?[.\s]*l[.\s]*#|#\s*t?\d{5,}|where facilities|do not (fill|rinse|refill)|imp\.? by)|\+\/-|\[\+\/-\]|사용시의?주의사항|주의사항|사용방법|사용법|제조업자|제조판매업자|책임판매업자|제조번호|사용기한|내용량|원산지|제조국|고객상담|使用上の注意|ご使用上の注意|ご注意|使用方法|使い方|製造販売元|発売元|販売元|内容量|原産国|お問い?合わ?せ|株式会社|〒/i;
 
 /** Lines like "Avobenzone 3% ....... Sunscreen" in a US Drug Facts panel. */
 function extractDrugFactsActives(section: string, fuzzy: boolean): string[] {
@@ -285,6 +290,81 @@ function cleanSegment(seg: string): string {
 
 const PACKAGE_WORDS = /\b(usa|u\.s\.a|korea|france|japan|china|canada|inc|ltd|llc|co|corp|seoul|tel|ml|fl\.? ?oz|oz|ingredients?)\b/;
 
+/** Known Latin names with spaces/punctuation removed: "sodiumhyaluronate" → "sodium hyaluronate". */
+let squashed: Map<string, string> | null = null;
+const squash = (x: string) => x.replace(/[^a-z0-9]/g, '');
+
+/**
+ * OCR sometimes loses the spaces too: "SODIUMHYALURONATESALICYLICACID". Split a
+ * long unknown word into known names that join up to exactly that word.
+ */
+function expandGlued(text: string): string {
+  return text.replace(/[A-Za-z][A-Za-z0-9-]{11,}/g, (word) => {
+    const w = word.toLowerCase();
+    if (isKnownIngredient(w)) return word;
+    if (!squashed) {
+      squashed = new Map();
+      for (const n of KNOWN_NAMES) if (/^[a-z0-9 ,\-/()]+$/.test(n) && squash(n).length >= 4) squashed.set(squash(n), n);
+    }
+    const flat = squash(w);
+    const cut: (number | null)[] = [0, ...Array(flat.length).fill(null)];
+    const from: number[] = Array(flat.length + 1).fill(-1);
+    for (let i = 0; i < flat.length; i++) {
+      if (cut[i] === null) continue;
+      for (let j = i + 4; j <= flat.length; j++) {
+        if (!squashed.has(flat.slice(i, j))) continue;
+        if (cut[j] === null || cut[i]! + 1 < cut[j]!) {
+          cut[j] = cut[i]! + 1;
+          from[j] = i;
+        }
+      }
+    }
+    if (cut[flat.length] === null || cut[flat.length]! < 2) return word;
+    const names: string[] = [];
+    for (let j = flat.length; j > 0; j = from[j]) names.unshift(squashed.get(flat.slice(from[j], j))!);
+    return names.join(', ');
+  });
+}
+
+/**
+ * A run of words with the commas lost ("COCAMIDOPROPYL BETAINE PARFUM SODIUM
+ * CHLORIDE CITRIC ACID"): split it into the fewest known ingredient names that
+ * cover the most words. Words that fit nothing are kept together as one
+ * leftover item. Returns null unless most of the words are covered.
+ */
+function segmentLatin(text: string, known: (x: string) => boolean): string[] | null {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 3 || hasCjk(text)) return null;
+  const MAX = 6;
+  // best[i]: [covered words, pieces] for words[0..i)
+  const best: { cov: number; n: number; prev: number; ok: boolean }[] = [{ cov: 0, n: 0, prev: -1, ok: false }];
+  for (let i = 1; i <= words.length; i++) {
+    let cur = { cov: -1, n: 0, prev: -1, ok: false };
+    for (let j = Math.max(0, i - MAX); j < i; j++) {
+      const isKnown = known(words.slice(j, i).join(' '));
+      if (!isKnown && i - j > 1) continue; // unknown text is skipped one word at a time
+      const cov = best[j].cov + (isKnown ? i - j : 0);
+      const n = best[j].n + 1;
+      if (cov > cur.cov || (cov === cur.cov && n < cur.n)) cur = { cov, n, prev: j, ok: isKnown };
+    }
+    best.push(cur);
+  }
+  if (best[words.length].cov < words.length * 0.6) return null;
+  const parts: string[] = [];
+  let leftover: string[] = [];
+  const pieces: { from: number; to: number; ok: boolean }[] = [];
+  for (let i = words.length; i > 0; i = best[i].prev) pieces.unshift({ from: best[i].prev, to: i, ok: best[i].ok });
+  for (const p of pieces) {
+    if (p.ok) {
+      if (leftover.length) parts.push(leftover.join(' '));
+      leftover = [];
+      parts.push(words.slice(p.from, p.to).join(' '));
+    } else leftover.push(...words.slice(p.from, p.to));
+  }
+  if (leftover.length) parts.push(leftover.join(' '));
+  return parts.length > 1 ? parts : null;
+}
+
 /**
  * OCR frequently drops the comma at the end of a line ("1,2-Hexanediol\nCentella
  * Asiatica Extract") or between words. If a chunk isn't a known ingredient but
@@ -297,6 +377,8 @@ function repairMissingCommas(seg: string, fuzzy: boolean): string[] {
   if (known(joined)) return [joined];
   const cjkParts = segmentCjk(joined) ?? (fuzzy ? approxSegmentCjk(joined) : null);
   if (cjkParts) return cjkParts;
+  const latinParts = segmentLatin(joined, known);
+  if (latinParts) return latinParts;
   const lines = seg.split(/\s*\n\s*/).filter((l) => l.trim());
   if (lines.length > 1 && lines.some(known)) return lines.flatMap((l) => repairMissingCommas(l, fuzzy));
   const words = joined.trim().split(/\s+/);
@@ -352,12 +434,13 @@ export function parseIngredientList(text: string, opts: { fuzzy?: boolean } = {}
 
   let actives: string[] = [];
   let body = t;
+  let hasHeader = true;
 
   const inactive = t.match(/\binactive\s+ingredients?\b\s*[:.\-]?/i);
   const jpOther = t.match(/その他の成分\s*[:]?/);
   const jpActive = t.search(/有効成分/);
   // Plain "成分:" / "성분:" too (NFKC has already turned "：" into ":").
-  const cjkHeader = t.match(/(?:全成分|전성분|성분명|\[성분\]|【成分】|表示成分|(?<![有効])成分\s*:|(?<![전])성분\s*:)\s*[:\]】)]?/);
+  const cjkHeader = t.match(/(?:全成分|전성분|성분명|\[성분\]|【成分】|表示成分|(?<![有効])[成威戌戍]分\s*:|(?<![전])성분\s*:)\s*[:\]】)]?/);
   if (jpOther && jpOther.index !== undefined && jpActive >= 0 && jpActive < jpOther.index) {
     // Japanese quasi-drug (医薬部外品): 有効成分 … その他の成分 …
     const activeText = t.slice(jpActive, jpOther.index).replace(/^有効成分\s*[:]?/, '');
@@ -376,19 +459,44 @@ export function parseIngredientList(text: string, opts: { fuzzy?: boolean } = {}
     body = t.slice(inactive.index + inactive[0].length);
   } else {
     // Tolerates OCR misreads: "NGREDIENTS", "INGREDlENTS", "lngredients".
-    const header = t.match(/\b([il1|]?n?gr[eéc]d[il1|!]?[eé]nts?|ingrédients|inci|composition)\b\s*[:.\-]?/i);
+    // Prefer a header followed by a colon: claims like "contains no animal
+    // derived ingredients, silicones…" often come first on the label.
+    const headers = [...t.matchAll(/\b([il1|]?n?gr[eéc]d[il1|!]?[eé]nts?|ingrédients|inci|composition)\b\s*[:.\-]?/gi)];
+    const header = headers.find((h) => /[:\-]\s*$/.test(h[0])) ?? headers[headers.length - 1];
     if (header && header.index !== undefined) body = t.slice(header.index + header[0].length);
+    else hasHeader = false;
   }
 
-  const stop = body.search(STOP_MARKERS);
-  if (stop >= 0) body = body.slice(0, stop);
+  if (hasHeader) {
+    const stop = body.search(STOP_MARKERS);
+    return listFromBody(stop >= 0 ? body.slice(0, stop) : body, actives, fuzzy);
+  }
+  // No header found (OCR missed it): warnings or an address may come *before*
+  // the list, so try each stretch between stop markers and keep the best.
+  const cuts = [0, ...[...body.matchAll(new RegExp(STOP_MARKERS.source, 'gi'))].map((m) => m.index!), body.length];
+  let best: string[] = [];
+  let bestKnown = -1;
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const chunk = body.slice(cuts[i], cuts[i + 1]).replace(STOP_MARKERS, '');
+    if (chunk.trim().length < 3) continue;
+    const list = listFromBody(chunk, actives, fuzzy);
+    const known = list.filter(isKnownIngredient).length;
+    if (known > bestKnown) {
+      best = list;
+      bestKnown = known;
+    }
+  }
+  return best;
+}
 
-  let segments = splitTopLevel(body);
+function listFromBody(body: string, actives: string[], fuzzy: boolean): string[] {
+  body = expandGlued(body);
+  let segments = splitTopLevel(body).flatMap((seg) => repairMissingCommas(seg, fuzzy));
   // OCR often reads commas as periods or drops them: fall back to periods / line breaks.
   if (segments.length <= 2 || segments.some((x) => isOverlong(x.replace(/\n/g, ' ')))) {
     segments = splitTopLevel(segments.length <= 2 ? body.replace(/\.\s+/g, ', ').replace(/\n/g, ', ') : body.replace(/\.\s+/g, ', '));
+    segments = segments.flatMap((seg) => repairMissingCommas(seg, fuzzy));
   }
-  segments = segments.flatMap((seg) => repairMissingCommas(seg, fuzzy));
 
   const seen = new Set<string>();
   const out: string[] = [];

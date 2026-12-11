@@ -162,8 +162,9 @@ async function detect(e: Engine, src: HTMLCanvasElement, limit: number): Promise
       cyy += dy * dy;
       cxy += dx * dy;
     }
-    let angle = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
-    if (Math.abs(angle) < (2 * Math.PI) / 180) angle = 0;
+    // No snapping to level: on a long line even 1-2° of tilt adds enough
+    // height to swallow the neighbouring lines.
+    const angle = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     let u0 = Infinity;
@@ -184,7 +185,14 @@ async function detect(e: Engine, src: HTMLCanvasElement, limit: number): Promise
     let bh = v1 - v0 + 1;
     if (Math.min(bw, bh) < 3) continue;
     // "Unclip": the detector marks a shrunken core of each line; grow it back.
-    const d = (bw * bh * 1.6) / (2 * (bw + bh));
+    // The growth comes from the core's true thickness (pixels / length), so a
+    // slightly curved line doesn't inflate it; the bend is added once on top.
+    // Use the true stroke thickness (pixels / length) when the box is much
+    // taller than that: a tilted or curved long line, whose box would otherwise
+    // swallow the neighbouring lines. Plain boxes read Japanese text best.
+    const t0 = Math.min(bh, pix.length / bw);
+    const thick = bh > 1.7 * t0 ? 1.25 * t0 : bh;
+    const d = (bw * thick * 1.6) / (2 * (bw + thick));
     bw += 2 * d;
     bh += 2 * d;
     const ucx = mx + ((u0 + u1) / 2) * cos - ((v0 + v1) / 2) * sin;

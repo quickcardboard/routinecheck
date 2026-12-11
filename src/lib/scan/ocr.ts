@@ -315,6 +315,15 @@ export function sharpness(source: CanvasImageSource, srcW: number, srcH: number)
   return n ? sq / n - (sum / n) ** 2 : 0;
 }
 
+/** Which language a label is in, judged by its script: Hangul → Korean, kana or kanji → Japanese, else English. */
+export function scriptLang(text: string): OcrLang {
+  const hangul = (text.match(/[\uac00-\ud7a3]/g) ?? []).length;
+  const japanese = (text.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) ?? []).length;
+  if (hangul >= 4 && hangul >= japanese) return 'kor';
+  if (japanese >= 4) return 'jpn';
+  return 'eng';
+}
+
 export interface PhotoResult {
   list: string[];
   lang: OcrLang;
@@ -356,7 +365,7 @@ export async function analyzePhoto(
   if (usePaddle) {
     try {
       const text = await paddleRead(source, opts.crop, opts.isCancelled);
-      const lang: OcrLang = /[\u3040-\u30ff]/.test(text) ? 'jpn' : 'eng';
+      const lang: OcrLang = scriptLang(text) === 'jpn' ? 'jpn' : 'eng';
       best = { list: opts.parse(text, lang), lang };
       step++;
       opts.onProgress?.(best.list, step, steps);
@@ -376,12 +385,16 @@ export async function analyzePhoto(
     for (const [n, p] of passes.entries()) {
       if (opts.isCancelled?.() || Date.now() - start > budget) return best;
       const canvas = preprocess(source, source.width, source.height, opts.crop, p.width, p.binarize);
-      const list = opts.parse(await recognizeCanvas(canvas, p.mode, lang), lang);
+      const text = await recognizeCanvas(canvas, p.mode, lang);
+      // The Korean/Japanese models read Latin letters too: an English label
+      // read with them is still English (no "translated from Korean").
+      const label = lang === 'eng' ? 'eng' : scriptLang(text) === lang ? lang : 'eng';
+      const list = opts.parse(text, lang);
       const before = merged.length;
       merged = merged.length ? mergeIngredientLists(merged, list) : list;
       quiet = merged.length > before ? 0 : quiet + 1;
       step++;
-      if (scoreIngredientList(merged).known > scoreIngredientList(best.list).known) best = { list: merged, lang, note };
+      if (scoreIngredientList(merged).known > scoreIngredientList(best.list).known) best = { list: merged, lang: label, note };
       opts.onProgress?.(best.list, step, steps);
       const { known, good } = scoreIngredientList(merged);
       if (good && quiet >= 1 && n >= 1) return best; // solid and nothing new

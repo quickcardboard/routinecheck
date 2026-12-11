@@ -15,6 +15,7 @@ import {
   preprocess,
   recognizeCanvas,
   sharpness,
+  scriptLang,
   type OcrLang,
 } from '../lib/scan/ocr';
 
@@ -328,8 +329,13 @@ export function ScanTab({
         const separators = (text.match(/[、,，]/g) ?? []).length;
         const looksLikeList = HEADER_RE.test(text) || known >= 2 || separators >= 6;
         if (known >= 2 && !lockedRef.current && choiceRef.current === 'auto') {
+          // Lock to the label's actual script, not the reader that happened to
+          // be active (the Korean reader also reads English text).
+          const real = scriptLang(text);
           lockedRef.current = true;
-          localStorage.setItem(LAST_KEY, frameLang);
+          langRef.current = real;
+          setLang(real);
+          localStorage.setItem(LAST_KEY, real);
         }
         textSeen ||= text.replace(/\s/g, '').length > 60;
         hits = looksLikeList ? hits + 1 : 0;
