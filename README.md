@@ -14,7 +14,7 @@ No AI and no backend: all analysis is deterministic TypeScript running on the ph
 
 | Method | How it works |
 | --- | --- |
-| **Scan** (default) | One automatic camera view. A barcode is decoded and looked up in [Open Beauty Facts](https://world.openbeautyfacts.org). At the same time the ingredient list is read continuously with on-device OCR (Tesseract.js, alternating two reading modes and merging frames). It finishes by itself once the list looks real. A barcode that isn't in the database is remembered with its scanned ingredients, so the next scan is instant. |
+| **Scan** (default) | One automatic camera view. A barcode is decoded and looked up in [Open Beauty Facts](https://world.openbeautyfacts.org). At the same time the ingredient list is read continuously with on-device OCR (Tesseract.js, alternating two reading modes and merging frames). It finishes by itself once the list looks real. A barcode that isn't in the database is remembered with its scanned ingredients, so the next scan is instant. Reads **English, Korean (전성분) and Japanese (全成分)** labels: Auto mode tries each language, Korean/Japanese barcodes (880 / 45, 49) pick the language directly, and Korean/Japanese names are translated to standard English INCI (`src/lib/engine/cjkInci.ts`, ~570 names) before anything is saved. |
 | Upload photo | Same OCR on a saved photo |
 | Search | Built-in library of generic **sample formulas** (`src/data/seedProducts.ts`) |
 | Paste | Paste any INCI list from a retailer or brand site |

@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { mergeIngredientLists, parseIngredientList, scoreIngredientList } from '../lib/engine/parser';
+import { isKnownIngredient, mergeIngredientLists, parseIngredientList, scoreIngredientList } from '../lib/engine/parser';
+import { hasCjk } from '../lib/engine/cjkInci';
 import type { Product } from '../lib/engine/types';
 import { lookupBarcode } from '../lib/scan/barcode';
-import { prewarmOcr, preprocess, recognizeCanvas, recognizeFile, type OcrMode } from '../lib/scan/ocr';
+import {
+  OCR_LANG_LABEL,
+  languageHintFromBarcode,
+  prewarmOcr,
+  preprocess,
+  recognizeCanvas,
+  recognizeFile,
+  type OcrLang,
+  type OcrMode,
+} from '../lib/scan/ocr';
 
 export interface ScanDraft {
   name: string;
@@ -11,9 +21,25 @@ export interface ScanDraft {
   source: Product['source'];
   barcode?: string;
   imageUrl?: string;
+  /** Set when the label was read in Korean/Japanese and translated to English INCI. */
+  translatedFrom?: 'Korean' | 'Japanese';
 }
 
 type Phase = 'starting' | 'live' | 'error';
+type LangChoice = 'auto' | OcrLang;
+
+const LANGS: OcrLang[] = ['eng', 'kor', 'jpn'];
+/**
+ * On Korean/Japanese labels the Latin text the OCR returns is mostly misreads
+ * (e.g. "ol z2"). Keep only names we could translate, plus untranslated CJK
+ * names so the review screen can flag them.
+ */
+const forLang = (list: string[], lang: OcrLang) => (lang === 'eng' ? list : list.filter((i) => isKnownIngredient(i) || hasCjk(i)));
+const TRANSLATED: Record<OcrLang, ScanDraft['translatedFrom']> = { eng: undefined, kor: 'Korean', jpn: 'Japanese' };
+const CHOICE_KEY = 'routinecheck:ocrLang';
+const LAST_KEY = 'routinecheck:lastLang';
+const readChoice = (): LangChoice => (localStorage.getItem(CHOICE_KEY) as LangChoice) || 'auto';
+const lastLang = (): OcrLang => (localStorage.getItem(LAST_KEY) as OcrLang) || 'eng';
 type BarcodeState = { code: string; status: 'looking' | 'missing' } | null;
 
 /** The part of the frame we read: a centered box (matches the on-screen guide). */
@@ -39,6 +65,13 @@ export function ScanTab({
   const doneRef = useRef(false);
   const barcodeRef = useRef<string | undefined>(undefined);
   const bestRef = useRef<{ text: string; list: string[]; known: number } | null>(null);
+  // Language: 'auto' cycles EN → 한국어 → 日本語 until one reads real ingredients, then locks.
+  const [choice, setChoice] = useState<LangChoice>(readChoice);
+  const choiceRef = useRef<LangChoice>(choice);
+  const langRef = useRef<OcrLang>(choice === 'auto' ? lastLang() : choice);
+  const lockedRef = useRef(choice !== 'auto');
+  const resetRef = useRef(false);
+  const [lang, setLang] = useState<OcrLang>(langRef.current);
 
   const [phase, setPhase] = useState<Phase>('starting');
   const [barcode, setBarcode] = useState<BarcodeState>(null);
@@ -70,6 +103,12 @@ export function ScanTab({
         onSavedProduct(saved);
         return;
       }
+      const hint = languageHintFromBarcode(code);
+      if (hint && choiceRef.current === 'auto' && !lockedRef.current && hint !== langRef.current) {
+        langRef.current = hint;
+        setLang(hint);
+        resetRef.current = true;
+      }
       setBarcode({ code, status: 'looking' });
       try {
         const hit = await lookupBarcode(code);
@@ -99,19 +138,39 @@ export function ScanTab({
         setReading(true);
         const canvas = preprocess(video, video.videoWidth, video.videoHeight, CROP);
         let text = '';
+        if (resetRef.current) {
+          // Language changed: frames read in another language don't count.
+          resetRef.current = false;
+          frames.length = 0;
+          lastSize = 0;
+          n = 0;
+        }
+        const frameLang = langRef.current;
         const mode: OcrMode = n++ % 2 === 0 ? 'block' : 'sparse';
         try {
-          text = await recognizeCanvas(canvas, mode);
+          text = await recognizeCanvas(canvas, mode, frameLang);
         } catch {
           setPhase('error');
           return;
         }
         if (cancelled || doneRef.current) return;
-        const list = parseIngredientList(text, { fuzzy: true });
-        if (scoreIngredientList(list).known === 0) {
-          frames.length = 0; // pointed away from the label: start over
+        const list = forLang(parseIngredientList(text, { fuzzy: true }), frameLang);
+        if (frameLang !== langRef.current) continue; // switched mid-frame
+        const known = scoreIngredientList(list).known;
+        if (known === 0) {
+          frames.length = 0; // pointed away from the label (or wrong language): start over
           lastSize = 0;
+          n = 0;
+          if (choiceRef.current === 'auto' && !lockedRef.current) {
+            const next = LANGS[(LANGS.indexOf(frameLang) + 1) % LANGS.length];
+            langRef.current = next;
+            setLang(next);
+          }
           continue;
+        }
+        if (known >= 2 && !lockedRef.current) {
+          lockedRef.current = true;
+          localStorage.setItem(LAST_KEY, frameLang);
         }
         frames.push({ list, mode });
         // Base = the clearest block-mode frame (keeps label order); then add any
@@ -127,7 +186,7 @@ export function ScanTab({
         // Accept once the list looks real and the last frame added nothing new.
         // Needs at least one frame of each mode.
         if (good && ((!grew && frames.length >= 2) || frames.length >= 6)) {
-          finish({ name: '', brand: '', ingredientsText: merged.join(', '), source: 'ocr', barcode: barcodeRef.current });
+          finish({ name: '', brand: '', ingredientsText: merged.join(', '), source: 'ocr', barcode: barcodeRef.current, translatedFrom: TRANSLATED[frameLang] });
           return;
         }
       }
@@ -195,23 +254,56 @@ export function ScanTab({
     if (!file) return;
     setUploading(true);
     try {
-      const { block, sparse } = await recognizeFile(file);
-      const merged = mergeIngredientLists(parseIngredientList(block, { fuzzy: true }), parseIngredientList(sparse, { fuzzy: true }));
-      finish({ name: '', brand: '', ingredientsText: merged.length >= 2 ? merged.join(', ') : block, source: 'ocr', barcode: barcodeRef.current });
+      // Try the current language first; in Auto, fall back to the others.
+      const order = choiceRef.current === 'auto' ? [langRef.current, ...LANGS.filter((l) => l !== langRef.current)] : [langRef.current];
+      let best: string[] = [];
+      let bestLang: OcrLang = order[0];
+      let fallbackText = '';
+      for (const l of order) {
+        const { block, sparse } = await recognizeFile(file, l);
+        const merged = forLang(mergeIngredientLists(parseIngredientList(block, { fuzzy: true }), parseIngredientList(sparse, { fuzzy: true })), l);
+        if (scoreIngredientList(merged).known > scoreIngredientList(best).known) {
+          best = merged;
+          bestLang = l;
+        }
+        fallbackText ||= block;
+        if (scoreIngredientList(merged).good) break;
+      }
+      finish({ name: '', brand: '', ingredientsText: best.length >= 2 ? best.join(', ') : fallbackText, source: 'ocr', barcode: barcodeRef.current, translatedFrom: TRANSLATED[bestLang] });
     } catch {
       setUploading(false);
     }
+  };
+
+  const pickLanguage = (c: LangChoice) => {
+    setChoice(c);
+    choiceRef.current = c;
+    localStorage.setItem(CHOICE_KEY, c);
+    lockedRef.current = c !== 'auto';
+    const next = c === 'auto' ? langRef.current : c;
+    if (next !== langRef.current) resetRef.current = true;
+    langRef.current = next;
+    setLang(next);
+    setFound([]);
   };
 
   const status = (() => {
     if (barcode?.status === 'looking') return `Barcode ${barcode.code} found — looking it up…`;
     if (found.length >= 3) return `Reading… ${found.length} ingredients so far — hold steady`;
     if (barcode?.status === 'missing') return 'Not in the database yet — turn to the ingredient list';
+    if (choice === 'auto' && !found.length) return `Point at the barcode or ingredient list · trying ${OCR_LANG_LABEL[lang]}`;
     return 'Point at the barcode or the ingredient list';
   })();
 
   return (
     <div className="scan">
+      <div className="lang-chips" role="radiogroup" aria-label="Label language">
+        {(['auto', ...LANGS] as LangChoice[]).map((c) => (
+          <button key={c} role="radio" aria-checked={choice === c} className={choice === c ? 'on' : ''} onClick={() => pickLanguage(c)}>
+            {c === 'auto' ? `✨ Auto${choice === 'auto' && lockedRef.current ? ` · ${OCR_LANG_LABEL[lang]}` : ''}` : OCR_LANG_LABEL[c]}
+          </button>
+        ))}
+      </div>
       {phase !== 'error' && (
         <div className="viewfinder tall">
           <video ref={videoRef} playsInline muted />

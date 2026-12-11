@@ -306,3 +306,8 @@ button { cursor: pointer; }
 .found-chips .chip { animation: pop .25s ease; }
 .scan-note { background: #fff; border-radius: 14px; padding: 10px 12px; font-size: 13.5px; margin: 0; }
 label.btn { cursor: pointer; }
+.lang-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.lang-chips button { flex: none; border: 1px solid var(--line); background: #fff; color: var(--muted); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; }
+.lang-chips button.on { background: var(--blush); color: var(--rose-deep); border-color: var(--rose); }
+.translated-note { background: #eef6ff; color: #2f5f88; border-radius: 12px; padding: 8px 12px; font-size: 13px; margin: 6px 0; }
+.untranslated { background: #fdeadf; color: #9a4a1c; border-radius: 12px; padding: 8px 12px; font-size: 13px; margin: 6px 0; }

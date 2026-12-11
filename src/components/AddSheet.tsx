@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { buildProduct, classifyIngredients, parseIngredientList } from '../lib/engine/parser';
+import { hasCjk } from '../lib/engine/cjkInci';
 import { CATEGORY_LABEL, CATEGORY_ORDER, type Product, type ProductCategory } from '../lib/engine/types';
 import type { RoutineStore } from '../lib/store';
 import { ScanTab, type ScanDraft } from './ScanTab';
@@ -8,6 +9,13 @@ import { BaseBadge, Sheet } from './ui';
 type Tab = 'scan' | 'search' | 'paste';
 
 type Draft = ScanDraft;
+
+/** Which script an ingredient text is written in (for the "translated" note). */
+function detectScript(t: string): 'Korean' | 'Japanese' | undefined {
+  if (/\p{Script=Hangul}/u.test(t)) return 'Korean';
+  if (/[\p{Script=Katakana}\p{Script=Hiragana}\p{Script=Han}]/u.test(t)) return 'Japanese';
+  return undefined;
+}
 
 export function AddSheet({ store, onAdd, onClose }: { store: RoutineStore; onAdd: (p: Product) => void; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('scan');
@@ -116,11 +124,17 @@ function ReviewForm({ draft, onBack, onAdd }: { draft: Draft; onBack: () => void
   const fuzzy = draft.source === 'ocr';
   const [name, setName] = useState(draft.name);
   const [brand, setBrand] = useState(draft.brand);
-  const [text, setText] = useState(draft.ingredientsText);
+  // Korean/Japanese lists (pasted, from the database or scanned) are shown and
+  // stored in English INCI; the original script never goes into the app.
+  const sourceLang = detectScript(draft.ingredientsText) ?? draft.translatedFrom;
+  const [text, setText] = useState(() =>
+    detectScript(draft.ingredientsText) ? parseIngredientList(draft.ingredientsText, { fuzzy: true }).join(', ') : draft.ingredientsText,
+  );
   const ings = useMemo(() => parseIngredientList(text, { fuzzy }), [text, fuzzy]);
   const c = useMemo(() => classifyIngredients(ings), [ings]);
   const [category, setCategory] = useState<ProductCategory | null>(null);
   const cat = category ?? c.guessedCategory;
+  const untranslated = ings.filter(hasCjk);
 
   return (
     <div className="review">
@@ -146,6 +160,14 @@ function ReviewForm({ draft, onBack, onAdd }: { draft: Draft; onBack: () => void
         {c.pillingRiskScore >= 2 && <span className="chip warn">Gel-formers: pilling-prone</span>}
       </div>
 
+      {sourceLang && (
+        <p className="translated-note">🌐 Translated from {sourceLang} to standard English ingredient names.</p>
+      )}
+      {untranslated.length > 0 && (
+        <p className="untranslated">
+          ⚠️ Couldn’t translate {untranslated.length === 1 ? 'this name' : `${untranslated.length} names`}: <strong>{untranslated.join(', ')}</strong>. It may be a misread or a rare ingredient. Type the English name from the label, or it will be left out.
+        </p>
+      )}
       <label className="field">
         <span>
           Ingredients ({ings.length} found){fuzzy && ' · check for scan typos'}
@@ -159,7 +181,8 @@ function ReviewForm({ draft, onBack, onAdd }: { draft: Draft; onBack: () => void
           className="btn btn-primary grow"
           disabled={ings.length < 2}
           onClick={() =>
-            onAdd(buildProduct({ brand, name, category: cat, ingredients: ings, source: draft.source, barcode: draft.barcode, imageUrl: draft.imageUrl }))
+            // Only English goes into the app: untranslated Korean/Japanese names are left out.
+            onAdd(buildProduct({ brand, name, category: cat, ingredients: ings.filter((i) => !hasCjk(i)), source: draft.source, barcode: draft.barcode, imageUrl: draft.imageUrl }))
           }
         >
           Add to routine

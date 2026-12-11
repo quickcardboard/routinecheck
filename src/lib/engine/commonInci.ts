@@ -62,7 +62,7 @@ export const COMMON_INCI: string[] = [
   'ceramide np', 'adenosine', 'ectoin', 'bisabolol', 'squalene', 'ascorbyl glucoside', 'tranexamic acid', 'arbutin',
   'alpha-arbutin', 'acetyl glucosamine', 'acetyl hexapeptide-8', 'palmitoyl tripeptide-1', 'palmitoyl tetrapeptide-7',
   'palmitoyl pentapeptide-4', 'sh-oligopeptide-1', 'caffeine', 'colloidal oatmeal', 'avena sativa kernel flour', 'zinc pca',
-  'ferulic acid', 'resveratrol', 'ubiquinone', 'glutathione', 'polyglutamic acid', 'mugwort extract',
+  'ferulic acid', 'retinyl palmitate', 'resveratrol', 'ubiquinone', 'glutathione', 'polyglutamic acid', 'mugwort extract',
   // fragrance & allergens
   'fragrance', 'parfum', 'linalool', 'limonene', 'citronellol', 'geraniol', 'citral', 'eugenol', 'coumarin', 'hexyl cinnamal',
   // makeup pigments

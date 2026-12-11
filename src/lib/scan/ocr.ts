@@ -1,11 +1,18 @@
 /**
  * On-device OCR (Tesseract.js, WebAssembly). No AI, no server: the engine and
- * the English model are served from our own /ocr folder (see
+ * the English/Korean/Japanese models are served from our own /ocr folder (see
  * scripts/copy-ocr-assets.mjs) and the worker is kept warm between frames.
  */
 import type { Worker } from 'tesseract.js';
 
+export type OcrLang = 'eng' | 'kor' | 'jpn';
+export const OCR_LANG_LABEL: Record<OcrLang, string> = { eng: 'EN', kor: '한국어', jpn: '日本語' };
+/** Korean/Japanese labels mix in Latin (EDTA, PEG-10, BG), so load English too. */
+const MODELS: Record<OcrLang, string[]> = { eng: ['eng'], kor: ['kor', 'eng'], jpn: ['jpn', 'eng'] };
+
 let workerPromise: Promise<Worker> | null = null;
+let currentLang: OcrLang = 'eng';
+let currentMode: OcrMode = 'block';
 
 const assetBase = () => new URL('ocr/', document.baseURI).href;
 
@@ -14,13 +21,13 @@ export function getOcrWorker(): Promise<Worker> {
     workerPromise = (async () => {
       const { createWorker, PSM } = await import('tesseract.js');
       const base = assetBase();
-      const worker = await createWorker('eng', 1, {
+      const worker = await createWorker(MODELS[currentLang].join('+'), 1, {
         workerPath: `${base}worker.min.js`,
         corePath: base,
         langPath: base.replace(/\/$/, ''),
       });
       await worker.setParameters({
-        tessedit_pageseg_mode: PSM.SINGLE_BLOCK, // a label is one block of text
+        tessedit_pageseg_mode: currentMode === 'block' ? PSM.SINGLE_BLOCK : PSM.SPARSE_TEXT,
         preserve_interword_spaces: '1',
       });
       return worker;
@@ -34,6 +41,30 @@ export function getOcrWorker(): Promise<Worker> {
 
 /** Start downloading/initializing the engine before the user needs it. */
 export const prewarmOcr = () => void getOcrWorker().catch(() => {});
+
+async function useLanguage(lang: OcrLang) {
+  const worker = await getOcrWorker();
+  if (lang !== currentLang) {
+    await worker.reinitialize(MODELS[lang].join('+'), 1);
+    currentLang = lang;
+    const { PSM } = await import('tesseract.js');
+    await worker.setParameters({
+      tessedit_pageseg_mode: currentMode === 'block' ? PSM.SINGLE_BLOCK : PSM.SPARSE_TEXT,
+      preserve_interword_spaces: '1',
+    });
+  }
+  return worker;
+}
+
+/**
+ * Barcode prefix → likely label language (GS1 country prefixes):
+ * 880 = South Korea, 45/49 = Japan.
+ */
+export function languageHintFromBarcode(code: string): OcrLang | null {
+  if (/^880/.test(code)) return 'kor';
+  if (/^4[59]/.test(code)) return 'jpn';
+  return null;
+}
 
 /**
  * Grayscale + auto-contrast + resize so small print is ~30px tall for
@@ -88,29 +119,34 @@ export function preprocess(
 }
 
 export type OcrMode = 'block' | 'sparse';
-let currentMode: OcrMode = 'block';
 
 /**
  * 'block' (PSM 6) keeps long comma lists in order; 'sparse' (PSM 11) is better
  * at tabular panels like US Drug Facts ("Avobenzone 3% ...... Sunscreen").
  * The live scanner alternates and merges the two.
  */
-export async function recognizeCanvas(canvas: HTMLCanvasElement, mode: OcrMode = 'block'): Promise<string> {
-  const worker = await getOcrWorker();
-  if (mode !== currentMode) {
-    const { PSM } = await import('tesseract.js');
-    await worker.setParameters({ tessedit_pageseg_mode: mode === 'block' ? PSM.SINGLE_BLOCK : PSM.SPARSE_TEXT });
-    currentMode = mode;
-  }
-  const { data } = await worker.recognize(canvas);
-  return data.text;
+let queue: Promise<unknown> = Promise.resolve();
+export function recognizeCanvas(canvas: HTMLCanvasElement, mode: OcrMode = 'block', lang: OcrLang = 'eng'): Promise<string> {
+  // One worker: serialize jobs so language/mode switches never interleave.
+  const job = queue.then(async () => {
+    const worker = await useLanguage(lang);
+    if (mode !== currentMode) {
+      const { PSM } = await import('tesseract.js');
+      await worker.setParameters({ tessedit_pageseg_mode: mode === 'block' ? PSM.SINGLE_BLOCK : PSM.SPARSE_TEXT });
+      currentMode = mode;
+    }
+    const { data } = await worker.recognize(canvas);
+    return data.text;
+  });
+  queue = job.catch(() => {});
+  return job;
 }
 
 /** For uploaded photos (fallback path): read in both modes, return both texts. */
-export async function recognizeFile(file: File): Promise<{ block: string; sparse: string }> {
+export async function recognizeFile(file: File, lang: OcrLang = 'eng'): Promise<{ block: string; sparse: string }> {
   const bitmap = await createImageBitmap(file);
   const canvas = preprocess(bitmap, bitmap.width, bitmap.height, undefined, 2000);
-  const block = await recognizeCanvas(canvas, 'block');
-  const sparse = await recognizeCanvas(canvas, 'sparse');
+  const block = await recognizeCanvas(canvas, 'block', lang);
+  const sparse = await recognizeCanvas(canvas, 'sparse', lang);
   return { block, sparse };
 }

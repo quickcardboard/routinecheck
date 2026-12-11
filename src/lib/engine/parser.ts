@@ -12,6 +12,7 @@ import {
   isOilLike,
 } from './ingredientsDictionary';
 import { COMMON_INCI } from './commonInci';
+import { CJK_INCI, CJK_KEYS, cjkKey, hasCjk } from './cjkInci';
 import {
   CATEGORY_ORDER,
   type ActiveGroup,
@@ -43,6 +44,9 @@ const KNOWN_NAMES = [...KNOWN_SET];
 /** True if a normalized name is a recognized INCI name (dictionary hit). */
 export const isKnownIngredient = (name: string) => KNOWN_SET.has(name) || name in ALIASES;
 
+const CJK_CHAR = '\\p{Script=Hangul}\\p{Script=Han}\\p{Script=Katakana}\\p{Script=Hiragana}ー';
+const CJK_GAP = new RegExp(`(?<=[${CJK_CHAR}])[ \\t]+(?=[${CJK_CHAR}])`, 'gu');
+
 /**
  * Split on commas/semicolons/bullets that are NOT inside parentheses, and not
  * between digits ("1,2-Hexanediol").
@@ -56,7 +60,7 @@ function splitTopLevel(text: string): string[] {
     if (ch === '(' || ch === '[') depth++;
     if ((ch === ')' || ch === ']') && depth > 0) depth--;
     const digitComma = ch === ',' && /\d/.test(text[i - 1] ?? '') && /\d/.test(text[i + 1] ?? '');
-    if (depth === 0 && !digitComma && (ch === ',' || ch === ';' || ch === '•' || ch === '·' || ch === '|')) {
+    if (depth === 0 && !digitComma && (ch === ',' || ch === ';' || ch === '•' || ch === '·' || ch === '|' || ch === '、')) {
       out.push(cur);
       cur = '';
     } else {
@@ -106,9 +110,13 @@ export function normalizeIngredient(raw: string, fuzzy = false): string {
     .replace(/\d+(\.\d+)?\s*%/g, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^[^a-z0-9(]+/, '') // leading OCR noise: "— water", ". glycerin"
-    .replace(/[^a-z0-9)\]]+$/, '') // trailing ".", ":", "—"
+    .replace(/^[^\p{L}\p{N}(]+/u, '') // leading OCR noise: "— water", ". glycerin", "] 정제수"
+    .replace(/[^\p{L}\p{N})\]]+$/u, '') // trailing ".", ":", "—"
     .trim();
+
+  // Korean / Japanese label names → INCI (before parentheses are stripped:
+  // "トリ(カプリル酸/カプリン酸)グリセリル" needs them).
+  if (hasCjk(s)) return lookupCjk(s, fuzzy);
 
   // "Titanium Dioxide (CI 77891)" → "titanium dioxide"; "(Water)" alone → "water"
   const withoutParens = s.replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').trim();
@@ -125,14 +133,57 @@ export function normalizeIngredient(raw: string, fuzzy = false): string {
     // Common OCR letter/digit swaps inside words: "silic0ne", "g1ycerin"
     s = s.replace(/(?<=[a-z])0(?=[a-z])/g, 'o').replace(/(?<=[a-z])1(?=[a-z])/g, 'l');
   }
-  s = ALIASES[s] ?? s;
+  s = ALIASES[s] ?? CJK_INCI[s] ?? s; // CJK_INCI also holds Japanese Latin abbreviations: "bg", "edta-2na"
   if (fuzzy) s = ALIASES[fuzzyCorrect(s)] ?? fuzzyCorrect(s);
   return s;
 }
 
+/** Korean/Japanese name → INCI. Unknown names are kept (in normalized form). */
+function lookupCjk(raw: string, fuzzy: boolean): string {
+  const key = cjkKey(raw);
+  const noParens = cjkKey(raw.replace(/\s*[(（][^)）]*[)）]\s*/g, ''));
+  const hit = CJK_INCI[key] ?? CJK_INCI[noParens];
+  if (hit) return hit;
+  if (fuzzy && key.length >= 4) {
+    // Dense scripts: one wrong character in a 4-char name is already a lot.
+    const maxDist = key.length >= 12 ? 3 : key.length >= 7 ? 2 : 1;
+    let best: string | undefined;
+    let bestDist = maxDist + 1;
+    for (const k of CJK_KEYS) {
+      const d = levenshtein(key, k, maxDist);
+      if (d < bestDist) {
+        best = k;
+        bestDist = d;
+      }
+    }
+    if (best && bestDist <= maxDist) return CJK_INCI[best];
+  }
+  return key;
+}
+
+/**
+ * OCR sometimes drops the "、"/"," between Korean/Japanese names, and there are
+ * no spaces to split on. Segment the run into known names if it fits exactly.
+ */
+function segmentCjk(raw: string): string[] | null {
+  const key = cjkKey(raw);
+  if (!hasCjk(key) || CJK_INCI[key] || key.length < 4) return null;
+  const best: (string[] | null)[] = Array(key.length + 1).fill(null);
+  best[0] = [];
+  for (let i = 0; i < key.length; i++) {
+    if (!best[i]) continue;
+    for (let j = i + 1; j <= Math.min(key.length, i + 45); j++) {
+      const piece = key.slice(i, j);
+      if (CJK_INCI[piece] && (!best[j] || best[j]!.length > best[i]!.length + 1)) best[j] = [...best[i]!, piece];
+    }
+  }
+  const out = best[key.length];
+  return out && out.length > 1 ? out : null;
+}
+
 /** Where the ingredient list ends on a package: warnings, directions, address… */
 const STOP_MARKERS =
-  /\b(may contain|peut contenir|warnings?|directions|how to use|other information|questions\b|distributed by|dist\.? by|manufactured (by|for)|mfd\.? (by|for)|made in|product of|keep out of reach|for external use|caution|net wt|net\.? wt|best before|exp(iry|iration)?\b|lot\b|batch\b|www\.|https?:)|\+\/-|\[\+\/-\]/i;
+  /\b(may contain|peut contenir|warnings?|directions|how to use|other information|questions\b|distributed by|dist\.? by|manufactured (by|for)|mfd\.? (by|for)|made in|product of|keep out of reach|for external use|caution|net wt|net\.? wt|best before|exp(iry|iration)?\b|lot\b|batch\b|www\.|https?:)|\+\/-|\[\+\/-\]|사용시의?주의사항|주의사항|사용방법|사용법|제조업자|제조판매업자|책임판매업자|제조번호|사용기한|내용량|원산지|제조국|고객상담|使用上の注意|ご使用上の注意|ご注意|使用方法|使い方|製造販売元|発売元|販売元|内容量|原産国|お問い?合わ?せ/i;
 
 /** Lines like "Avobenzone 3% ....... Sunscreen" in a US Drug Facts panel. */
 function extractDrugFactsActives(section: string, fuzzy: boolean): string[] {
@@ -147,7 +198,8 @@ function extractDrugFactsActives(section: string, fuzzy: boolean): string[] {
 }
 
 /** Gibberish from dot leaders / glare: "wvverrvrminnsinssnmnssn". */
-const isJunkWord = (w: string) => /(.)\1{3,}/.test(w) || /[bcdfghjklmnpqrstvwxz]{6,}/.test(w) || /^[^a-z]*$/.test(w) && !/^\d/.test(w);
+const isJunkWord = (w: string) =>
+  /(.)\1{3,}/.test(w) || /[bcdfghjklmnpqrstvwxz]{6,}/.test(w) || (/^[^\p{L}]*$/u.test(w) && !/^\d/.test(w));
 
 function cleanSegment(seg: string): string {
   return seg
@@ -169,6 +221,8 @@ function repairMissingCommas(seg: string, fuzzy: boolean): string[] {
   const joined = seg.replace(/\s*\n\s*/g, ' ');
   const known = (x: string) => isKnownIngredient(normalizeIngredient(cleanSegment(x), fuzzy));
   if (known(joined)) return [joined];
+  const cjkParts = segmentCjk(joined);
+  if (cjkParts) return cjkParts;
   const lines = seg.split(/\s*\n\s*/).filter((l) => l.trim());
   if (lines.length > 1 && lines.some(known)) return lines.flatMap((l) => repairMissingCommas(l, fuzzy));
   const words = joined.trim().split(/\s+/);
@@ -215,13 +269,30 @@ const isOverlong = (seg: string) => seg.length > 90 || seg.trim().split(/\s+/).l
  */
 export function parseIngredientList(text: string, opts: { fuzzy?: boolean } = {}): string[] {
   const fuzzy = !!opts.fuzzy;
-  const t = text.replace(/\r/g, '').replace(/([a-z])-\s*\n\s*([a-z])/gi, '$1$2'); // "Dimethi-\ncone"
+  const t = text
+    .normalize('NFKC') // full-width "，：（）Ｎａ" → ",:()Na"
+    .replace(/\r/g, '')
+    .replace(/([a-z])-\s*\n\s*([a-z])/gi, '$1$2') // "Dimethi-\ncone"
+    .replace(CJK_GAP, '') // OCR spaces between Korean/Japanese characters
+    .replace(new RegExp(`(?<=[${CJK_CHAR}])\\n(?=[${CJK_CHAR}])`, 'gu'), ''); // CJK names wrap without hyphens
 
   let actives: string[] = [];
   let body = t;
 
   const inactive = t.match(/\binactive\s+ingredients?\b\s*[:.\-]?/i);
-  if (inactive && inactive.index !== undefined) {
+  const jpOther = t.match(/その他の成分\s*[:]?/);
+  const jpActive = t.search(/有効成分/);
+  const cjkHeader = t.match(/(?:全成分|전성분|성분명|\[성분\]|【成分】)\s*[:\]】)]?/);
+  if (jpOther && jpOther.index !== undefined && jpActive >= 0 && jpActive < jpOther.index) {
+    // Japanese quasi-drug (医薬部外品): 有効成分 … その他の成分 …
+    const activeText = t.slice(jpActive, jpOther.index).replace(/^有効成分\s*[:]?/, '');
+    actives = splitTopLevel(activeText.replace(/\n/g, '、'))
+      .map((x) => normalizeIngredient(cleanSegment(x), fuzzy))
+      .filter((x) => x.length >= 1 && (isKnownIngredient(x) || hasCjk(x)));
+    body = t.slice(jpOther.index + jpOther[0].length);
+  } else if (cjkHeader && cjkHeader.index !== undefined) {
+    body = t.slice(cjkHeader.index + cjkHeader[0].length);
+  } else if (inactive && inactive.index !== undefined) {
     // US Drug Facts: actives (with %) come before "Inactive ingredients".
     const head = t.slice(0, inactive.index);
     const activeStart = head.search(/\bactive\s+ingredients?\b/i);
@@ -256,7 +327,7 @@ export function parseIngredientList(text: string, opts: { fuzzy?: boolean } = {}
     const cleaned = cleanSegment(piece);
     if (!cleaned || isOverlong(cleaned)) continue;
     const name = normalizeIngredient(cleaned, fuzzy);
-    if (!name || name.length < 2 || !/[a-z]{2}/.test(name) || seen.has(name)) continue;
+    if (!name || seen.has(name) || !(/[a-z]{2}/.test(name) || (hasCjk(name) && name.length >= 2))) continue;
     // Package text that slipped past the stop markers ("m usa", "co. ltd").
     if (!isKnownIngredient(name) && PACKAGE_WORDS.test(name)) continue;
     seen.add(name);
