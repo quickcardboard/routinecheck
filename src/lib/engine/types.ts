@@ -6,7 +6,12 @@ export type ProductCategory =
   | 'moisturizer'
   | 'sunscreen'
   | 'primer'
-  | 'foundation_concealer';
+  | 'foundation_concealer'
+  | 'powder'
+  | 'blush_bronzer'
+  | 'eye_makeup'
+  | 'lip_makeup'
+  | 'setting_spray';
 
 export type BaseType = 'water' | 'silicone' | 'oil' | 'anhydrous' | 'unknown';
 
@@ -71,6 +76,11 @@ export const CATEGORY_ORDER: Record<ProductCategory, number> = {
   sunscreen: 6,
   primer: 7,
   foundation_concealer: 8,
+  blush_bronzer: 9,
+  powder: 10,
+  eye_makeup: 11,
+  lip_makeup: 12,
+  setting_spray: 13,
 };
 
 export const CATEGORY_LABEL: Record<ProductCategory, string> = {
@@ -81,9 +91,25 @@ export const CATEGORY_LABEL: Record<ProductCategory, string> = {
   moisturizer: 'Moisturizer',
   sunscreen: 'Sunscreen',
   primer: 'Primer',
-  foundation_concealer: 'Foundation',
+  foundation_concealer: 'Foundation / Concealer',
+  powder: 'Setting Powder',
+  blush_bronzer: 'Blush / Bronzer',
+  eye_makeup: 'Eye Makeup',
+  lip_makeup: 'Lip',
+  setting_spray: 'Setting Spray',
 };
 
-export const MAKEUP_CATEGORIES: ProductCategory[] = ['primer', 'foundation_concealer'];
+export const MAKEUP_CATEGORIES: ProductCategory[] = [
+  'primer',
+  'foundation_concealer',
+  'powder',
+  'blush_bronzer',
+  'eye_makeup',
+  'lip_makeup',
+  'setting_spray',
+];
+
+/** Makeup worn on the face's base layer (where pilling and sliding happen). */
+export const FACE_BASE_MAKEUP: ProductCategory[] = ['primer', 'foundation_concealer'];
 
 export const isMakeup = (c: ProductCategory) => MAKEUP_CATEGORIES.includes(c);

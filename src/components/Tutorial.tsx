@@ -31,7 +31,7 @@ const STEPS: Step[] = [
     ),
     body: (
       <p>
-        RoutineCheck reads the ingredients in your products and tells you three things: what <b>clashes</b>, what will <b>pill</b> under your makeup, and what <b>order</b> to put it all on. No guessing, no 12-step confusion.
+        RoutineCheck reads the ingredients in your products and tells you three things: what <b>clashes</b>, what will <b>pill</b> under your makeup, and what <b>order</b> to put it all on, from cleanser to setting spray. No guessing, no 12-step confusion.
       </p>
     ),
     tip: <>Friendly guidance, not medical advice. Patch test new products and see a derm for skin concerns.</>,
@@ -88,7 +88,7 @@ const STEPS: Step[] = [
     ),
     body: (
       <p>
-        You’ll see the ingredients we found. Choose the <b>step type</b> (cleanser, serum, SPF, foundation…), add the brand and name so you’ll recognize it, then tap <b>Add to routine</b>.
+        You’ll see the ingredients we found. Choose the <b>step type</b> (cleanser, serum, SPF, foundation, mascara, lipstick…), add the brand and name so you’ll recognize it, then tap <b>Add to routine</b>.
       </p>
     ),
     tip: <>Scanned a product with no barcode match? We remember it, so next time the barcode adds it in a blink.</>,
@@ -132,7 +132,7 @@ const STEPS: Step[] = [
         <li>Two products clash? Tap the badge and we’ll suggest a swap, or tell you to split them between AM and PM.</li>
       </ul>
     ),
-    tip: <>The rule of thumb: thinnest to thickest, SPF last in skincare, then makeup on top.</>,
+    tip: <>Skincare goes thinnest to thickest, with SPF last. Then primer, foundation, blush and powder, and setting spray to finish. Eyes and lips fit in wherever you like.</>,
   },
   {
     kicker: 'Step 6 · Not sure where to start?',

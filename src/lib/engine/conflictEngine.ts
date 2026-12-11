@@ -1,10 +1,12 @@
 import {
   CATEGORY_LABEL,
+  FACE_BASE_MAKEUP,
   isMakeup,
   type ActiveGroup,
   type ConflictResult,
   type ConflictSeverity,
   type Product,
+  type ProductCategory,
   type RoutineAnalysis,
   type Slot,
 } from './types';
@@ -122,6 +124,26 @@ export function autoSortRoutine<T extends Product>(products: T[]): T[] {
 // `keys` lets the UI give a unique key per routine entry (same product twice).
 // ---------------------------------------------------------------------------
 
+/** Makeup steps whose order among themselves is a matter of taste. */
+const FREE_MAKEUP: ProductCategory[] = ['eye_makeup', 'lip_makeup'];
+/** primer → foundation → (blush/bronzer, powder in either order) → setting spray */
+const MAKEUP_RANK: Partial<Record<ProductCategory, number>> = {
+  primer: 1,
+  foundation_concealer: 2,
+  blush_bronzer: 3,
+  powder: 3,
+  setting_spray: 4,
+};
+
+/** Should `later` have been applied before `earlier`? */
+function outOfOrder(earlier: Product, later: Product): boolean {
+  if (isMakeup(earlier.category) && isMakeup(later.category)) {
+    if (FREE_MAKEUP.includes(earlier.category) || FREE_MAKEUP.includes(later.category)) return false;
+    return (MAKEUP_RANK[earlier.category] ?? 0) > (MAKEUP_RANK[later.category] ?? 0);
+  }
+  return earlier.defaultStepOrder > later.defaultStepOrder;
+}
+
 export function analyzeRoutine(
   routine: Product[],
   slot: Slot,
@@ -161,24 +183,46 @@ export function analyzeRoutine(
     }
   }
 
-  // ---- Rule Set 3a: base mismatch (last prep vs first makeup) ----
-  let lastPrep = -1;
-  let firstMakeup = -1;
-  routine.forEach((p, i) => {
-    if (p.category === 'moisturizer' || p.category === 'sunscreen') lastPrep = i;
-    if (firstMakeup === -1 && isMakeup(p.category)) firstMakeup = i;
-  });
-  if (lastPrep !== -1 && firstMakeup !== -1 && lastPrep < firstMakeup) {
-    const prep = routine[lastPrep];
-    const mk = routine[firstMakeup];
-    if (prep.baseType === 'silicone' && mk.baseType === 'water') {
-      add(lastPrep, firstMakeup, 'pilling_warning', 'PILLING RISK', 'Base Mismatch: Silicone under Water',
-        'A water-based makeup layer can bead up and roll off a silicone film underneath.',
-        'Swap to a silicone-based primer/foundation, or let skincare set 3–5 minutes and press (don’t rub) makeup in.');
-    } else if (prep.baseType === 'water' && mk.baseType === 'silicone') {
-      add(lastPrep, firstMakeup, 'caution', 'MILD PILLING', 'Moderate Pilling Risk',
-        'Silicone makeup over skincare that is still wet can slide or separate.',
-        'Wait about 2 minutes for water-based layers to absorb before applying silicone makeup.');
+  // ---- Rule Set 3a: base mismatch between the layers under/inside face makeup ----
+  // Checks (last skincare layer → first primer/foundation) and (primer → foundation).
+  const isBase = (p: Product) => FACE_BASE_MAKEUP.includes(p.category);
+  const firstBase = routine.findIndex(isBase);
+  if (firstBase !== -1) {
+    let lastSkin = -1;
+    for (let i = 0; i < firstBase; i++) {
+      if (!isMakeup(routine[i].category) && routine[i].category !== 'cleanser') lastSkin = i;
+    }
+    const pairs: [number, number][] = [];
+    if (lastSkin !== -1) pairs.push([lastSkin, firstBase]);
+    routine.forEach((p, i) => {
+      if (p.category !== 'primer') return;
+      const f = routine.findIndex((q, j) => j > i && q.category === 'foundation_concealer');
+      if (f !== -1) pairs.push([i, f]);
+    });
+    for (const [u, o] of pairs) checkBasePair(u, o);
+  }
+
+  function checkBasePair(u: number, o: number) {
+    const under = routine[u];
+    const over = routine[o];
+    const uLabel = CATEGORY_LABEL[under.category].toLowerCase();
+    const oLabel = CATEGORY_LABEL[over.category].toLowerCase();
+    const oily = (b: Product['baseType']) => b === 'oil' || b === 'anhydrous';
+    if (under.baseType === 'silicone' && over.baseType === 'water') {
+      add(u, o, 'pilling_warning', 'PILLING RISK',
+        under.category === 'primer' ? 'Silicone primer under water-based foundation' : 'Base Mismatch: Silicone under Water',
+        `A water-based ${oLabel} can bead up and roll off the silicone film your ${uLabel} leaves behind.`,
+        under.category === 'primer'
+          ? 'Match the bases: use a silicone foundation with this primer, or a water-based (gripping) primer with this foundation.'
+          : 'Swap to a silicone-based primer/foundation, or let skincare set 3–5 minutes and press (don’t rub) makeup in.');
+    } else if (under.baseType === 'water' && over.baseType === 'silicone') {
+      add(u, o, 'caution', 'MILD PILLING', 'Moderate Pilling Risk',
+        `Silicone ${oLabel} over a ${uLabel} that is still wet can slide or separate.`,
+        `Wait about 2 minutes for the ${uLabel} to absorb before applying the ${oLabel}.`);
+    } else if (oily(under.baseType) && !oily(over.baseType)) {
+      add(u, o, 'caution', 'MAKEUP SLIDE', 'Oil under makeup',
+        `Oils and balms stay slippery, so ${oLabel} on top can slide, separate or wear off by midday.`,
+        'Save the oil for night, use a lighter moisturizer in the morning, or blot with a tissue before makeup.');
     }
   }
 
@@ -201,7 +245,7 @@ export function analyzeRoutine(
     const B = routine[j];
     let worst = -1;
     for (let i = 0; i < j; i++) {
-      if (routine[i].defaultStepOrder > B.defaultStepOrder &&
+      if (outOfOrder(routine[i], B) &&
           (worst === -1 || routine[i].defaultStepOrder > routine[worst].defaultStepOrder)) {
         worst = i;
       }
@@ -230,6 +274,14 @@ export function analyzeRoutine(
       add(worst, j, 'order_error', 'BLOCKED ABSORPTION', 'Blocked Absorption',
         `The ${aLabel.toLowerCase()} forms a barrier that keeps the ${bLabel.toLowerCase()} from reaching your skin.`,
         'Go thinnest to thickest: water-based layers before oils and creams.');
+    } else if (A.category === 'setting_spray') {
+      add(worst, j, 'order_error', 'WRONG ORDER', `${bLabel} after setting spray`,
+        `Setting spray locks in what’s under it. ${bLabel} applied on top of it goes on patchy and isn’t set.`,
+        'Make setting spray your final step.');
+    } else if ((A.category === 'powder' || A.category === 'blush_bronzer') && FACE_BASE_MAKEUP.includes(B.category)) {
+      add(worst, j, 'order_error', 'WRONG ORDER', `${bLabel} over ${aLabel.toLowerCase()}`,
+        `${bLabel} applied over ${aLabel.toLowerCase()} turns cakey and patchy, and smears the color underneath.`,
+        `Apply the ${bLabel.toLowerCase()} first, then ${aLabel.toLowerCase()}.`);
     } else if (A.category === 'foundation_concealer' && B.category === 'primer') {
       add(worst, j, 'order_error', 'WRONG ORDER', 'Primer after foundation',
         'Primer only works when it goes under foundation.',

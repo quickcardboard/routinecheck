@@ -391,12 +391,31 @@ export function pillingScore(ings: string[]): 0 | 1 | 2 | 3 {
 /** Best-effort category guess for scanned/pasted products. The user confirms it. */
 export function guessCategory(ings: string[], base: BaseType): ProductCategory {
   if (ings.slice(0, 6).some((i) => SURFACTANTS.has(i))) return 'cleanser';
-  if (ings.some((i) => PIGMENTS.has(i))) return 'foundation_concealer';
+  if (ings.some((i) => PIGMENTS.has(i))) return ings[0] === 'talc' || ings[0] === 'mica' ? 'powder' : 'foundation_concealer';
   const hasOrganicFilter = ings.slice(0, 12).some((i) => ORGANIC_UV_FILTERS.has(i));
   const hasMineralHigh = ings.slice(0, 5).some((i) => i === 'zinc oxide' || i === 'titanium dioxide');
   if (hasOrganicFilter || hasMineralHigh) return 'sunscreen';
   if (base === 'oil' || base === 'anhydrous') return 'serum_oil_anhydrous';
   return 'serum_water';
+}
+
+/**
+ * Makeup step from the product name (English, Korean, Japanese). Ingredients
+ * alone can't tell a lipstick from a mascara, but the name usually can.
+ * Order matters: "eye primer" is eye makeup, "powder foundation" is foundation.
+ */
+const NAME_RULES: [ProductCategory, RegExp][] = [
+  ['setting_spray', /setting (spray|mist)|fixing (spray|mist)|makeup (setting|fixing|fix)|\bfixer\b|픽서|フィックス|キープミスト|メイクキープ/i],
+  ['lip_makeup', /\blip(s|stick)?\b|lip ?(gloss|tint|liner|oil|stain|lacquer|crayon|plump)|립|틴트|口紅|リップ|グロス|ルージュ/i],
+  ['eye_makeup', /mascara|eye ?liner|eye ?shadow|eye ?palette|eye ?primer|\bbrows?\b|eyebrow|\bkohl\b|\blash(es)?\b|마스카라|아이라이너|아이섀도|섀도우|브로우|아이브로|マスカラ|アイライナー|アイシャドウ|アイブロウ|アイカラー|眉/i],
+  ['primer', /primer|makeup base|메이크업 ?베이스|프라이머|化粧下地|下地|プライマー/i],
+  ['foundation_concealer', /foundation|concealer|skin ?tint|\b[bc]c ?cream\b|cushion|파운데이션|컨실러|쿠션|비비|ファンデ|コンシーラー|クッション/i],
+  ['blush_bronzer', /blush|bronzer|highlighter|contour|\bcheek|블러셔|블러쉬|치크|브론저|하이라이터|쉐딩|チーク|ハイライト|ブロンザー|シェーディング/i],
+  ['powder', /powder|파우더|팩트|パウダー|おしろい/i],
+];
+
+export function guessCategoryFromName(name: string): ProductCategory | undefined {
+  return NAME_RULES.find(([, re]) => re.test(name))?.[0];
 }
 
 export interface Classification {

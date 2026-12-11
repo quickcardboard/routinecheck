@@ -28,6 +28,12 @@ export const PRESETS: Preset[] = [
     productIds: ['gel-cream', 'gel-cleanser', 'chemical-spf', 'niacinamide-serum', 'squalane-oil'],
   },
   {
+    id: 'makeup-mixup',
+    label: 'Full-Face Makeup Mix-Up',
+    slot: 'am',
+    productIds: ['gel-cleanser', 'hydrating-toner', 'gel-cream', 'silicone-spf', 'silicone-primer', 'loose-powder', 'water-foundation', 'setting-spray', 'powder-blush', 'mascara', 'lipstick'],
+  },
+  {
     id: 'skin-cycling',
     label: 'Safe Skin Cycling PM',
     slot: 'pm',

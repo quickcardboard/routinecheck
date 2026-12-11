@@ -3,8 +3,10 @@
 A mobile-first web app that checks a skincare and makeup routine for:
 
 - **Chemical clashes**, e.g. retinoid + exfoliating acids, Vitamin C + copper peptides
-- **Makeup pilling risk**, e.g. water-based makeup over silicone sunscreen, gel-heavy serums under mineral SPF
-- **Layering order mistakes**, e.g. skincare over sunscreen, oil before a water serum, cleanser not first. Includes a one-tap **Auto-Fix Order** button.
+- **Makeup pilling and sliding**, e.g. water-based makeup over silicone sunscreen, a silicone primer under a water-based foundation, face oil under foundation, gel-heavy serums under mineral SPF
+- **Layering order mistakes**, e.g. skincare over sunscreen, oil before a water serum, cleanser not first, powder before foundation, anything after setting spray. Includes a one-tap **Auto-Fix Order** button.
+
+Steps cover skincare (cleanser, toner/essence, serums, oils, moisturizer, sunscreen) and a full face of makeup: primer, foundation/concealer, blush/bronzer, setting powder, eye makeup, lip and setting spray. Eye and lip makeup may go anywhere after skincare, and blush and powder in either order; the step type is guessed from the product name (English, Korean, Japanese) and ingredients.
 
 It also has **skin and hair questionnaires** that recommend routines. Every recommended skin routine is checked by the same engine, and a test runs every answer combination.
 

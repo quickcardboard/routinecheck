@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { buildProduct, classifyIngredients, parseIngredientList } from '../lib/engine/parser';
+import { buildProduct, classifyIngredients, guessCategoryFromName, parseIngredientList } from '../lib/engine/parser';
 import { hasCjk } from '../lib/engine/cjkInci';
 import { CameraIcon, ClipboardIcon, SearchIcon } from './icons';
 import { CATEGORY_LABEL, CATEGORY_ORDER, type Product, type ProductCategory } from '../lib/engine/types';
@@ -134,7 +134,8 @@ function ReviewForm({ draft, onBack, onAdd }: { draft: Draft; onBack: () => void
   const ings = useMemo(() => parseIngredientList(text, { fuzzy }), [text, fuzzy]);
   const c = useMemo(() => classifyIngredients(ings), [ings]);
   const [category, setCategory] = useState<ProductCategory | null>(null);
-  const cat = category ?? c.guessedCategory;
+  // The name wins for makeup (a lipstick and a mascara can share ingredients).
+  const cat = category ?? guessCategoryFromName(`${brand} ${name}`) ?? c.guessedCategory;
   const untranslated = ings.filter(hasCjk);
 
   return (
