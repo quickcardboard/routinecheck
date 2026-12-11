@@ -17,6 +17,10 @@ export interface HairAnswers {
 
 export interface HairStep {
   step: string;
+  /** Sample product that fits this step (loaded into the Hair tab). */
+  productId: string;
+  /** Part of every wash day (weekly/alternate steps aren't loaded). */
+  everyWash: boolean;
   lookFor: string;
   avoid?: string;
   frequency: string;
@@ -88,12 +92,16 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (a.scalp === 'flaky') {
     steps.push({
       step: 'Anti-dandruff shampoo',
+      productId: 'ad-shampoo',
+      everyWash: true,
       lookFor: 'Zinc pyrithione, ketoconazole or selenium sulfide. Leave on the scalp 3–5 minutes before rinsing.',
       frequency: '2–3× a week, alternating with your regular shampoo',
     });
   }
   steps.push({
     step: a.scalp === 'flaky' ? 'Regular shampoo (other wash days)' : 'Shampoo',
+    productId: textured || has('color') || a.scalp === 'dry' || !(a.scalp === 'oily' || has('volume')) ? 'sf-shampoo' : 'volume-shampoo',
+    everyWash: a.scalp !== 'flaky',
     lookFor:
       textured || has('color') || a.scalp === 'dry'
         ? 'Sulfate-free, gentle cleansers (e.g. cocamidopropyl betaine, sodium cocoyl isethionate). Focus on the scalp, not the lengths.'
@@ -107,6 +115,8 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (a.scalp === 'oily' || has('volume')) {
     steps.push({
       step: 'Clarifying shampoo',
+      productId: 'clarifying-shampoo',
+      everyWash: false,
       lookFor: 'A clarifying shampoo to remove product and oil build-up.',
       avoid: has('color') ? 'Using it more than every 2 weeks on colored hair.' : undefined,
       frequency: 'Once every 1–2 weeks',
@@ -116,6 +126,8 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   // ---------- Conditioner ----------
   steps.push({
     step: 'Conditioner',
+    productId: a.thickness === 'fine' && !textured ? 'light-conditioner' : 'rich-conditioner',
+    everyWash: true,
     lookFor:
       a.thickness === 'fine' && !textured
         ? 'Lightweight conditioner on mid-lengths to ends only.'
@@ -130,6 +142,8 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (has('damage') || has('color') || has('heat')) {
     steps.push({
       step: 'Repair mask / bond treatment',
+      productId: 'protein-mask',
+      everyWash: false,
       lookFor: 'Bond-building treatment or a mask with proteins (hydrolyzed keratin, wheat protein) to strengthen damaged strands.',
       avoid: 'Overdoing protein — if hair turns stiff or straw-like, switch to a moisture mask.',
       frequency: 'Once a week',
@@ -137,6 +151,8 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   } else if (textured || a.scalp === 'dry') {
     steps.push({
       step: 'Deep-conditioning mask',
+      productId: 'moisture-mask',
+      everyWash: false,
       lookFor: 'Moisturizing mask (glycerin, aloe, shea, oils). Leave 10–20 min, ideally with gentle heat.',
       frequency: 'Once a week',
     });
@@ -146,6 +162,8 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (textured || has('frizz')) {
     steps.push({
       step: 'Leave-in conditioner',
+      productId: textured ? 'leave-in-cream' : 'leave-in-spray',
+      everyWash: true,
       lookFor: 'Leave-in on soaking-wet hair to lock in moisture and reduce frizz.',
       frequency: 'Every wash day',
     });
@@ -153,6 +171,8 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (textured) {
     steps.push({
       step: a.pattern === 'coily' ? 'Cream + oil (LOC method)' : 'Curl cream or gel',
+      productId: a.pattern === 'coily' ? 'curl-cream' : 'curl-gel',
+      everyWash: true,
       lookFor:
         a.pattern === 'coily'
           ? 'Layer Leave-in → Oil → Cream to seal moisture. Define with a styling cream.'
@@ -163,6 +183,8 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   } else if (has('volume')) {
     steps.push({
       step: 'Root-lift spray or mousse',
+      productId: 'volume-mousse',
+      everyWash: true,
       lookFor: 'Lightweight volumizing mousse at the roots before blow-drying.',
       frequency: 'When styling',
     });
@@ -170,6 +192,8 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (has('heat')) {
     steps.push({
       step: 'Heat protectant',
+      productId: 'heat-protectant',
+      everyWash: true,
       lookFor: 'Heat protectant spray before any blow-dryer, straightener or curling iron. Keep tools under ~185°C / 365°F.',
       frequency: 'Every time you heat-style',
     });
@@ -177,6 +201,8 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if ((a.thickness !== 'fine' || has('damage')) && !(a.scalp === 'oily' && a.thickness === 'fine')) {
     steps.push({
       step: 'Hair oil / serum (ends)',
+      productId: 'argan-oil',
+      everyWash: true,
       lookFor: 'A few drops of a light oil or silicone serum on the ends to smooth and protect.',
       avoid: a.thickness === 'fine' ? 'Applying near the roots — it will weigh fine hair down.' : undefined,
       frequency: 'After styling, as needed',
@@ -192,4 +218,12 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (a.scalp === 'flaky') notes.push('If flaking doesn’t improve after 4 weeks of anti-dandruff shampoo, check with a dermatologist.');
 
   return { washFrequency, steps, notes };
+}
+
+/** The every-wash steps as a wash-day routine (sample product ids, in order). */
+export function hairRecommendationToRoutine(rec: HairRecommendation, order: (id: string) => number): string[] {
+  return rec.steps
+    .filter((s) => s.everyWash)
+    .map((s) => s.productId)
+    .sort((a, b) => order(a) - order(b));
 }

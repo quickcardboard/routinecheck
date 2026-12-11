@@ -1,4 +1,6 @@
+import { analyzeHairRoutine, type HairContext } from './hair';
 import {
+  areaOfSlot,
   CATEGORY_LABEL,
   FACE_BASE_MAKEUP,
   isMakeup,
@@ -148,7 +150,12 @@ export function analyzeRoutine(
   routine: Product[],
   slot: Slot,
   keys: string[] = routine.map((p) => p.id),
+  hair: HairContext = {},
 ): RoutineAnalysis {
+  if (areaOfSlot(slot) === 'hair') {
+    const conflicts = analyzeHairRoutine(routine, slot, keys, hair).sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
+    return { conflicts, compatibilityScore: scoreConflicts(conflicts) };
+  }
   const conflicts: ConflictResult[] = [];
   const add = (
     a: number,

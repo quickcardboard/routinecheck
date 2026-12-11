@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SEED_PRODUCTS } from '../data/seedProducts';
-import type { Product, Slot } from './engine/types';
+import { areaOfCategory, areaOfSlot, CATEGORY_ORDER, isHair, type Product, type Slot } from './engine/types';
 import { autoSortRoutine } from './engine/conflictEngine';
+import { guessHairCategory, guessHairCategoryFromName, type HairProfile } from './engine/hair';
 
 export interface RoutineEntry {
   key: string;
@@ -19,7 +20,48 @@ interface State {
   custom: Product[];
   am: RoutineEntry[];
   pm: RoutineEntry[];
+  wash: RoutineEntry[];
+  refresh: RoutineEntry[];
+  hairProfile?: HairProfile;
+  /** Set once hair products saved before the Hair tab existed were moved there. */
+  hairMoved?: boolean;
   demo?: DemoState;
+}
+
+/**
+ * Where a product goes when added: hair products to the hair routine (dry
+ * shampoo between washes), everything else to skin. The routine on screen
+ * wins when it's the right kind.
+ */
+export function slotFor(product: Product, current: Slot): Slot {
+  if (isHair(product.category)) {
+    if (product.category === 'dry_shampoo') return 'refresh';
+    return areaOfSlot(current) === 'hair' ? current : 'wash';
+  }
+  return areaOfSlot(current) === 'skin' ? current : 'am';
+}
+
+/** New products go where they belong (before the first later step), not at the bottom. */
+function insertInOrder(list: RoutineEntry[], entry: RoutineEntry, order: number, orderOf: (id: string) => number): RoutineEntry[] {
+  const at = list.findIndex((e) => orderOf(e.productId) > order);
+  return at === -1 ? [...list, entry] : [...list.slice(0, at), entry, ...list.slice(at)];
+}
+
+/** Hair products added before the Hair tab existed (e.g. a shampoo saved as "Cleanser") move there once. */
+function moveHairProducts(s: State): State {
+  if (s.hairMoved) return s;
+  const moved = new Set<string>();
+  const custom = s.custom.map((p) => {
+    if (areaOfCategory(p.category) === 'hair') return p;
+    const cat = guessHairCategory(p.rawIngredients) ?? guessHairCategoryFromName(`${p.brand} ${p.name}`);
+    if (!cat) return p;
+    moved.add(p.id);
+    return { ...p, category: cat, defaultStepOrder: CATEGORY_ORDER[cat] };
+  });
+  const stay = (l: RoutineEntry[]) => l.filter((e) => !moved.has(e.productId));
+  const go = [...s.am, ...s.pm].filter((e) => moved.has(e.productId));
+  const unique = go.filter((e, i) => go.findIndex((x) => x.productId === e.productId) === i);
+  return { ...s, custom, am: stay(s.am), pm: stay(s.pm), wash: [...s.wash, ...unique], hairMoved: true };
 }
 
 const STORAGE_KEY = 'routinecheck:v1';
@@ -30,11 +72,11 @@ const entries = (ids: string[]) => ids.map((productId) => ({ key: newKey(), prod
 function load(): State {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) return moveHairProducts({ wash: [], refresh: [], ...JSON.parse(raw) });
   } catch {
     /* ignore */
   }
-  return { custom: [], am: [], pm: [] };
+  return { custom: [], am: [], pm: [], wash: [], refresh: [], hairMoved: true };
 }
 
 export function useRoutineStore() {
@@ -69,18 +111,27 @@ export function useRoutineStore() {
     resolve,
     demo: state.demo,
     hasOwnRoutine: state.am.length + state.pm.length > 0,
+    hasOwnHairRoutine: state.wash.length + state.refresh.length > 0,
+    hairProfile: state.hairProfile,
+    setHairProfile: (hairProfile: HairProfile) => setState((s) => ({ ...s, hairProfile })),
     /** Open an example routine without touching the user's own. */
     startDemo: (presetId: string, slot: Slot, ids: string[]) =>
       setState((s) => ({ ...s, demo: { presetId, slot, entries: entries(ids) } })),
     exitDemo: () => setState((s) => ({ ...s, demo: undefined })),
-    /** Adding a real product always goes to the user's routine (and closes any example). */
-    addProduct(slot: Slot, product: Product) {
+    /**
+     * Adding a real product always goes to the user's routine (and closes any
+     * example). Hair products go to the hair routine wherever they were added
+     * from; returns the routine it went to.
+     */
+    addProduct(current: Slot, product: Product): Slot {
+      const slot = slotFor(product, current);
       setState((s) => ({
         ...s,
         demo: undefined,
         custom: byId.has(product.id) ? s.custom : [product, ...s.custom],
-        [slot]: [...s[slot], { key: newKey(), productId: product.id }],
+        [slot]: insertInOrder(s[slot], { key: newKey(), productId: product.id }, product.defaultStepOrder, (id) => byId.get(id)?.defaultStepOrder ?? 0),
       }));
+      return slot;
     },
     /** Replace the user's own routine (the quiz does this after asking). */
     setRoutine: (slot: Slot, ids: string[]) => setState((s) => ({ ...s, demo: undefined, [slot]: entries(ids) })),

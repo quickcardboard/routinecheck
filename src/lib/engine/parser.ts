@@ -1,3 +1,4 @@
+import { guessHairCategory, guessHairCategoryFromName } from './hair';
 import {
   ACTIVE_INGREDIENTS,
   ACTIVE_MAX_INDEX,
@@ -573,6 +574,8 @@ export function pillingScore(ings: string[]): 0 | 1 | 2 | 3 {
 
 /** Best-effort category guess for scanned/pasted products. The user confirms it. */
 export function guessCategory(ings: string[], base: BaseType): ProductCategory {
+  const hair = guessHairCategory(ings);
+  if (hair) return hair;
   if (ings.slice(0, 6).some((i) => SURFACTANTS.has(i))) return 'cleanser';
   if (ings.some((i) => PIGMENTS.has(i))) return ings[0] === 'talc' || ings[0] === 'mica' ? 'powder' : 'foundation_concealer';
   const hasOrganicFilter = ings.slice(0, 12).some((i) => ORGANIC_UV_FILTERS.has(i));
@@ -598,7 +601,10 @@ const NAME_RULES: [ProductCategory, RegExp][] = [
 ];
 
 export function guessCategoryFromName(name: string): ProductCategory | undefined {
-  return NAME_RULES.find(([, re]) => re.test(name))?.[0];
+  const makeup = NAME_RULES.find(([, re]) => re.test(name))?.[0];
+  // "Curl & lift mascara" and "lip oil" are makeup even with a hair-ish word.
+  if (makeup === 'eye_makeup' || makeup === 'lip_makeup') return makeup;
+  return guessHairCategoryFromName(name) ?? makeup;
 }
 
 export interface Classification {

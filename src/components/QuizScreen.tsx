@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { seedById } from '../data/seedProducts';
-import { HAIR_QUESTIONS, recommendHairRoutine, type HairAnswers } from '../lib/recommend/hairQuiz';
+import { HAIR_QUESTIONS, hairRecommendationToRoutine, recommendHairRoutine, type HairAnswers } from '../lib/recommend/hairQuiz';
+import type { Slot } from '../lib/engine/types';
 import {
   SKIN_QUESTIONS,
   recommendSkinRoutine,
@@ -10,7 +11,7 @@ import {
 } from '../lib/recommend/skinQuiz';
 import type { RoutineStore } from '../lib/store';
 import { BaseBadge } from './ui';
-import { MoonIcon, SunIcon } from './icons';
+import { DropIcon, MoonIcon, SunIcon } from './icons';
 
 type Kind = 'skin' | 'hair';
 type Question = { q: string; options: readonly { value: unknown; label: string; emoji: string }[] };
@@ -107,8 +108,17 @@ function StepList({ steps }: { steps: RecommendedStep[] }) {
   );
 }
 
-export function QuizScreen({ store, goToRoutine }: { store: RoutineStore; goToRoutine: () => void }) {
-  const [kind, setKind] = useState<Kind>('skin');
+export function QuizScreen({
+  store,
+  kind,
+  setKind,
+  goTo,
+}: {
+  store: RoutineStore;
+  kind: Kind;
+  setKind: (k: Kind) => void;
+  goTo: (slot: Slot) => void;
+}) {
   const [skin, setSkin] = useState<SkinAnswers | null>(null);
   const [hair, setHair] = useState<HairAnswers | null>(null);
   const [run, setRun] = useState(0);
@@ -136,7 +146,7 @@ export function QuizScreen({ store, goToRoutine }: { store: RoutineStore; goToRo
               const r = recommendationToRoutine(skinRec);
               store.setRoutine('am', r.am);
               store.setRoutine('pm', r.pm);
-              goToRoutine();
+              goTo('am');
             }}
           />
           <h2 className="slot-h"><SunIcon /> Morning</h2>
@@ -153,12 +163,25 @@ export function QuizScreen({ store, goToRoutine }: { store: RoutineStore; goToRo
       )}
 
       {kind === 'hair' && !hairRec && (
-        <Stepper key={`h${run}`} kind="hair" questions={HAIR_QUESTIONS as unknown as Record<string, Question>} onDone={(a) => setHair(a as unknown as HairAnswers)} />
+        <Stepper key={`h${run}`} kind="hair" questions={HAIR_QUESTIONS as unknown as Record<string, Question>} onDone={(a) => {
+          // The answers also tune the checks on the Hair tab.
+          setHair(a as unknown as HairAnswers);
+          store.setHairProfile(a as unknown as HairAnswers);
+        }} />
       )}
       {kind === 'hair' && hairRec && (
         <div className="results-page">
           <h1 className="display">Your hair routine</h1>
-          <div className="wash-pill">Wash: <strong>{hairRec.washFrequency}</strong></div>
+          <p className="muted">Built for your answers and checked by our engine: correct order, no build-up, no protein overload.</p>
+          <LoadButton
+            hasRoutine={store.hasOwnHairRoutine}
+            what="wash-day routine"
+            onLoad={() => {
+              store.setRoutine('wash', hairRecommendationToRoutine(hairRec, (id) => seedById(id)?.defaultStepOrder ?? 0));
+              goTo('wash');
+            }}
+          />
+          <div className="wash-pill"><DropIcon size={15} /> Wash: <strong>{hairRec.washFrequency}</strong></div>
           <ol className="rec-list">
             {hairRec.steps.map((s, n) => (
               <li key={n} className="rec">
@@ -167,7 +190,10 @@ export function QuizScreen({ store, goToRoutine }: { store: RoutineStore; goToRo
                   <div className="rec-label">{s.step}</div>
                   <p className="rec-look">{s.lookFor}</p>
                   {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
-                  <p className="rec-freq">{s.frequency}</p>
+                  <p className="rec-freq">{s.frequency}{!s.everyWash && ' · not in your everyday list'}</p>
+                  <div className="rec-example">
+                    <span className="muted">Example: {seedById(s.productId)?.name}</span>
+                  </div>
                 </div>
               </li>
             ))}
@@ -186,19 +212,21 @@ export function QuizScreen({ store, goToRoutine }: { store: RoutineStore; goToRo
 }
 
 /** Loading the quiz routine replaces the user's own, so ask first if they have one. */
-function LoadButton({ hasRoutine, onLoad }: { hasRoutine: boolean; onLoad: () => void }) {
+function LoadButton({ hasRoutine, onLoad, what = 'routine' }: { hasRoutine: boolean; onLoad: () => void; what?: string }) {
   const [asking, setAsking] = useState(false);
   if (!asking) {
     return (
       <button className="btn btn-primary block" onClick={() => (hasRoutine ? setAsking(true) : onLoad())}>
-        Load into my routine
+        Load into my {what === 'routine' ? 'routine' : 'hair routine'}
       </button>
     );
   }
   return (
     <div className="confirm-box" role="alertdialog" aria-label="Replace your routine?">
       <strong>Replace your current routine?</strong>
-      <span>Your morning and night lists will be swapped for this one. Products you added stay saved in Search.</span>
+      <span>
+        {what === 'routine' ? 'Your morning and night lists' : 'Your wash-day list'} will be swapped for this one. Products you added stay saved in Search.
+      </span>
       <div className="row">
         <button className="btn btn-ghost grow" onClick={() => setAsking(false)}>Keep mine</button>
         <button className="btn btn-primary grow" onClick={onLoad}>Replace</button>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SEVERITY_STYLE } from './ui';
-import { ChevronDownIcon, ChevronUpIcon, CloseIcon, MoonIcon, PlusIcon, SunIcon } from './icons';
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon, DropIcon, MoonIcon, PlusIcon, SparkleIcon, SunIcon } from './icons';
 
 export const TUTORIAL_SEEN_KEY = 'routinecheck:tutorialSeen';
 
@@ -21,7 +21,7 @@ const Badge = ({ k }: { k: keyof typeof SEVERITY_STYLE }) => (
 const STEPS: Step[] = [
   {
     kicker: 'Welcome, boss',
-    title: 'Your skincare is an investment. Let’s protect it.',
+    title: 'Your skin and hair care are an investment. Let’s protect them.',
     visual: (
       <div className="tut-trio">
         <span><i style={{ background: SEVERITY_STYLE.danger.color }} /><b>Clashes</b></span>
@@ -135,6 +135,25 @@ const STEPS: Step[] = [
     tip: <>Skincare goes thinnest to thickest, with SPF last. Then primer, foundation, blush and powder, and setting spray to finish. Eyes and lips fit in wherever you like.</>,
   },
   {
+    kicker: 'Hair, too',
+    title: 'Your wash day, checked',
+    visual: (
+      <div className="tut-toggle">
+        <span className="on"><DropIcon size={16} /> Wash day</span>
+        <span><SparkleIcon size={16} /> Between washes</span>
+      </div>
+    ),
+    body: (
+      <ul>
+        <li>The <b>Hair</b> tab works just like skin: add your shampoo, conditioner, leave-ins and stylers.</li>
+        <li>Scan a hair product from anywhere. We spot it and <b>file it under Hair</b> for you.</li>
+        <li>We check the <b>order</b>, silicone <b>build-up</b>, <b>protein overload</b> and more.</li>
+        <li>Take the <b>hair quiz</b> and the checks get personal: color-treated, curly, heat styling, flaky scalp.</li>
+      </ul>
+    ),
+    tip: <>Shampoo, then conditioner or mask, then leave-in, heat protectant, stylers, and oil or hairspray to finish.</>,
+  },
+  {
     kicker: 'Step 6 · Not sure where to start?',
     title: 'Let the quiz build it for you',
     visual: (
@@ -144,10 +163,10 @@ const STEPS: Step[] = [
     ),
     body: (
       <p>
-        Tap <b>Skin &amp; Hair Quiz</b> in the bottom bar. Answer a few quick questions and you’ll get a morning and night routine made for your skin type and goals. Load it into your routine with one tap.
+        Tap <b>Quizzes</b> in the bottom bar. Answer a few quick questions and you’ll get a morning and night routine made for your skin type and goals. Load it into your routine with one tap.
       </p>
     ),
-    tip: <>Bonus: there’s a hair quiz too, for your wash-day lineup.</>,
+    tip: <>The hair quiz builds your wash-day lineup the same way.</>,
   },
   {
     kicker: 'Step 7 · Show it off',

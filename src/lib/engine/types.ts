@@ -11,7 +11,18 @@ export type ProductCategory =
   | 'blush_bronzer'
   | 'eye_makeup'
   | 'lip_makeup'
-  | 'setting_spray';
+  | 'setting_spray'
+  // hair
+  | 'shampoo'
+  | 'conditioner'
+  | 'hair_mask'
+  | 'scalp_treatment'
+  | 'leave_in'
+  | 'heat_protectant'
+  | 'hair_styler'
+  | 'hair_oil_serum'
+  | 'hairspray'
+  | 'dry_shampoo';
 
 export type BaseType = 'water' | 'silicone' | 'oil' | 'anhydrous' | 'unknown';
 
@@ -29,7 +40,13 @@ export type ActiveGroup =
   | 'azelaic_acid'
   | 'mineral_uv_filter';
 
-export type Slot = 'am' | 'pm';
+/** Skin: morning / night. Hair: wash day / between washes. */
+export type Slot = 'am' | 'pm' | 'wash' | 'refresh';
+export type Area = 'skin' | 'hair';
+export const SKIN_SLOTS: Slot[] = ['am', 'pm'];
+export const HAIR_SLOTS: Slot[] = ['wash', 'refresh'];
+export const areaOfSlot = (s: Slot): Area => (s === 'wash' || s === 'refresh' ? 'hair' : 'skin');
+export const SLOT_LABEL: Record<Slot, string> = { am: 'Morning', pm: 'Night', wash: 'Wash day', refresh: 'Between washes' };
 
 export interface Product {
   id: string;
@@ -81,6 +98,18 @@ export const CATEGORY_ORDER: Record<ProductCategory, number> = {
   eye_makeup: 11,
   lip_makeup: 12,
   setting_spray: 13,
+  // Hair, wash day: cleanse → rinse-out care → leave-on care → protect → style → finish.
+  // Equal numbers may go in either order (conditioner/mask; styler/oil).
+  shampoo: 101,
+  conditioner: 102,
+  hair_mask: 102,
+  scalp_treatment: 103,
+  leave_in: 103,
+  heat_protectant: 104,
+  hair_styler: 105,
+  hair_oil_serum: 105,
+  hairspray: 106,
+  dry_shampoo: 107,
 };
 
 export const CATEGORY_LABEL: Record<ProductCategory, string> = {
@@ -97,7 +126,26 @@ export const CATEGORY_LABEL: Record<ProductCategory, string> = {
   eye_makeup: 'Eye Makeup',
   lip_makeup: 'Lip',
   setting_spray: 'Setting Spray',
+  shampoo: 'Shampoo',
+  conditioner: 'Conditioner',
+  hair_mask: 'Hair Mask / Treatment',
+  scalp_treatment: 'Scalp Treatment',
+  leave_in: 'Leave-In',
+  heat_protectant: 'Heat Protectant',
+  hair_styler: 'Styler (cream, gel, mousse)',
+  hair_oil_serum: 'Hair Oil / Serum',
+  hairspray: 'Hairspray',
+  dry_shampoo: 'Dry Shampoo',
 };
+
+export const HAIR_CATEGORIES: ProductCategory[] = [
+  'shampoo', 'conditioner', 'hair_mask', 'scalp_treatment', 'leave_in',
+  'heat_protectant', 'hair_styler', 'hair_oil_serum', 'hairspray', 'dry_shampoo',
+];
+export const isHair = (c: ProductCategory) => HAIR_CATEGORIES.includes(c);
+export const areaOfCategory = (c: ProductCategory): Area => (isHair(c) ? 'hair' : 'skin');
+/** Washed out in the shower. */
+export const RINSE_OFF: ProductCategory[] = ['shampoo', 'conditioner', 'hair_mask'];
 
 export const MAKEUP_CATEGORIES: ProductCategory[] = [
   'primer',

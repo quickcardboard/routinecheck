@@ -1,4 +1,5 @@
 import { SEED_PRODUCTS } from '../data/seedProducts';
+import { hasAntiDandruff, hasBuildupSilicone, hasProtein, hasSulfate, highDryingAlcohol } from '../lib/engine/hair';
 import type { ConflictResult, Product } from '../lib/engine/types';
 import { BaseBadge, SEVERITY_STYLE, Sheet } from './ui';
 
@@ -20,6 +21,15 @@ function findSwaps(conflict: ConflictResult, a: Item | undefined, b: Item | unde
     if (conflict.severity === 'pilling_warning' || conflict.shortBadge === 'MILD PILLING') {
       if (other && p.baseType !== other.product.baseType) return false;
       if (p.pillingRiskScore >= 2) return false;
+    }
+    // Hair: the swap has to fix what was flagged.
+    switch (conflict.shortBadge) {
+      case 'BUILDUP': return !hasBuildupSilicone(p);
+      case 'PROTEIN OVERLOAD': return !hasProtein(p);
+      case 'COLOR FADE': return !hasSulfate(p);
+      case 'DRYING': return !hasSulfate(p) && !highDryingAlcohol(p);
+      case 'FLAKES': return hasAntiDandruff(p);
+      case 'NO HEAT PROTECTANT': return false; // something to add, not swap
     }
     if (conflict.severity === 'danger' || conflict.severity === 'caution') {
       if (p.activeGroups.some((g) => target.product.activeGroups.includes(g))) return false;

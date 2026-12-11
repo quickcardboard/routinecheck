@@ -6,6 +6,14 @@
  */
 
 const KO: Record<string, string> = {
+  // hair care
+  '베헨트리모늄클로라이드': 'behentrimonium chloride', '베헨트리모늄메토설페이트': 'behentrimonium methosulfate', '세트리모늄클로라이드': 'cetrimonium chloride',
+  '스테아트리모늄클로라이드': 'steartrimonium chloride', '구아하이드록시프로필트라이모늄클로라이드': 'guar hydroxypropyltrimonium chloride',
+  '폴리쿼터늄-10': 'polyquaternium-10', '폴리쿼터늄-7': 'polyquaternium-7', '아모다이메티콘': 'amodimethicone', '징크피리치온': 'zinc pyrithione',
+  '피록톤올아민': 'piroctone olamine', '암모늄라우릴설페이트': 'ammonium lauryl sulfate', '암모늄라우레스설페이트': 'ammonium laureth sulfate',
+  '코카마이드엠이에이': 'cocamide mea', '스테아라미도프로필다이메틸아민': 'stearamidopropyl dimethylamine', '하이드롤라이즈드케라틴': 'hydrolyzed keratin',
+  '하이드롤라이즈드실크': 'hydrolyzed silk', '하이드롤라이즈드밀단백질': 'hydrolyzed wheat protein', '글라이콜다이스테아레이트': 'glycol distearate',
+  '멘톨': 'menthol', '아이소프로필알코올': 'isopropyl alcohol', '비오틴': 'biotin',
   // solvents / humectants
   '정제수': 'water', '물': 'water', '글리세린': 'glycerin', '부틸렌글라이콜': 'butylene glycol', '프로판다이올': 'propanediol',
   '펜틸렌글라이콜': 'pentylene glycol', '1,2-헥산다이올': '1,2-hexanediol', '다이프로필렌글라이콜': 'dipropylene glycol',
@@ -114,6 +122,14 @@ const KO: Record<string, string> = {
 };
 
 const JA: Record<string, string> = {
+  // hair care
+  'ベヘントリモニウムクロリド': 'behentrimonium chloride', 'ベヘントリモニウムメトサルフェート': 'behentrimonium methosulfate', 'セトリモニウムクロリド': 'cetrimonium chloride',
+  'ステアルトリモニウムクロリド': 'steartrimonium chloride', 'グアーヒドロキシプロピルトリモニウムクロリド': 'guar hydroxypropyltrimonium chloride',
+  'ポリクオタニウム-10': 'polyquaternium-10', 'ポリクオタニウム-7': 'polyquaternium-7', 'アモジメチコン': 'amodimethicone', 'ジンクピリチオン': 'zinc pyrithione',
+  'ピロクトンオラミン': 'piroctone olamine', 'ラウレス硫酸アンモニウム': 'ammonium laureth sulfate', 'ラウリル硫酸アンモニウム': 'ammonium lauryl sulfate',
+  'コカミドMEA': 'cocamide mea', 'ステアラミドプロピルジメチルアミン': 'stearamidopropyl dimethylamine', '加水分解ケラチン': 'hydrolyzed keratin',
+  '加水分解シルク': 'hydrolyzed silk', '加水分解コムギタンパク': 'hydrolyzed wheat protein', 'ジステアリン酸グリコール': 'glycol distearate',
+  'メントール': 'menthol', 'イソプロパノール': 'isopropyl alcohol', 'ビオチン': 'biotin',
   // solvents / humectants
   '水': 'water', '精製水': 'water', 'グリセリン': 'glycerin', '濃グリセリン': 'glycerin', 'bg': 'butylene glycol', '1,3-ブチレングリコール': 'butylene glycol',
   'dpg': 'dipropylene glycol', 'pg': 'propylene glycol', 'プロパンジオール': 'propanediol', 'ペンチレングリコール': 'pentylene glycol',

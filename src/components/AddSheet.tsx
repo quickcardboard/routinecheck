@@ -1,8 +1,9 @@
 import { Fragment, useMemo, useState } from 'react';
 import { buildProduct, classifyIngredients, guessCategoryFromName, parseIngredientList } from '../lib/engine/parser';
 import { hasCjk } from '../lib/engine/cjkInci';
+import { ANTI_DANDRUFF, BUILDUP_SILICONES, DRYING_ALCOHOLS, isProtein, SULFATES } from '../lib/engine/hair';
 import { CameraIcon, ClipboardIcon, SearchIcon } from './icons';
-import { CATEGORY_LABEL, CATEGORY_ORDER, type Product, type ProductCategory } from '../lib/engine/types';
+import { areaOfCategory, CATEGORY_LABEL, HAIR_CATEGORIES, MAKEUP_CATEGORIES, type Area, type Product, type ProductCategory } from '../lib/engine/types';
 import type { RoutineStore } from '../lib/store';
 import { ScanTab, type ScanDraft } from './ScanTab';
 import { BaseBadge, Sheet } from './ui';
@@ -18,14 +19,14 @@ function detectScript(t: string): 'Korean' | 'Japanese' | undefined {
   return undefined;
 }
 
-export function AddSheet({ store, onAdd, onClose }: { store: RoutineStore; onAdd: (p: Product) => void; onClose: () => void }) {
+export function AddSheet({ store, area, onAdd, onClose }: { store: RoutineStore; area: Area; onAdd: (p: Product) => void; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('scan');
   const [draft, setDraft] = useState<Draft | null>(null);
 
   return (
     <Sheet title={draft ? 'Check & add' : 'Add a product'} onClose={onClose}>
       {draft ? (
-        <ReviewForm draft={draft} onBack={() => setDraft(null)} onAdd={onAdd} />
+        <ReviewForm draft={draft} area={area} onBack={() => setDraft(null)} onAdd={onAdd} />
       ) : (
         <>
           <div className="tabs" role="tablist">
@@ -40,7 +41,7 @@ export function AddSheet({ store, onAdd, onClose }: { store: RoutineStore; onAdd
               </button>
             ))}
           </div>
-          {tab === 'search' && <SearchTab store={store} onPick={onAdd} />}
+          {tab === 'search' && <SearchTab store={store} area={area} onPick={onAdd} />}
           {tab === 'scan' && (
             <ScanTab
               findSaved={(code) => store.customProducts.find((p) => p.barcode === code)}
@@ -57,7 +58,7 @@ export function AddSheet({ store, onAdd, onClose }: { store: RoutineStore; onAdd
 
 // ---------------------------------------------------------------------------
 
-function SearchTab({ store, onPick }: { store: RoutineStore; onPick: (p: Product) => void }) {
+function SearchTab({ store, area, onPick }: { store: RoutineStore; area: Area; onPick: (p: Product) => void }) {
   const [q, setQ] = useState('');
   const results = useMemo(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -69,13 +70,14 @@ function SearchTab({ store, onPick }: { store: RoutineStore; onPick: (p: Product
         return terms.every((t) => hay.includes(t));
       })
       .map((p) => ({ p, mine: mine.has(p.id) }))
-      .sort((a, b) => Number(b.mine) - Number(a.mine) || a.p.defaultStepOrder - b.p.defaultStepOrder)
+      // Products for this tab (hair or skin) first within each group.
+      .sort((a, b) => Number(b.mine) - Number(a.mine) || Number(areaOfCategory(b.p.category) === area) - Number(areaOfCategory(a.p.category) === area) || a.p.defaultStepOrder - b.p.defaultStepOrder)
       .slice(0, 60);
-  }, [q, store.allProducts, store.customProducts]);
+  }, [q, store.allProducts, store.customProducts, area]);
 
   return (
     <div>
-      <input className="input" autoFocus placeholder="Try “vitamin c”, “spf”, “primer”…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="input" autoFocus placeholder={area === 'hair' ? 'Try “shampoo”, “leave-in”, “curl”…' : 'Try “vitamin c”, “spf”, “primer”…'} value={q} onChange={(e) => setQ(e.target.value)} />
       <ul className="results">
         {results.map(({ p, mine }, i) => (
           <Fragment key={p.id}>
@@ -129,7 +131,31 @@ const ACTIVE_LABEL: Record<string, string> = {
   niacinamide_high: 'Niacinamide', azelaic_acid: 'Azelaic acid', mineral_uv_filter: 'Mineral SPF',
 };
 
-function ReviewForm({ draft, onBack, onAdd }: { draft: Draft; onBack: () => void; onAdd: (p: Product) => void }) {
+/** What matters on a hair label: [label, worth a second look]. */
+function hairTraits(ings: string[]): [string, boolean][] {
+  const out: [string, boolean][] = [];
+  const has = (set: Set<string>) => ings.some((i) => set.has(i));
+  if (has(SULFATES)) out.push(['Sulfates (strong cleanse)', true]);
+  else if (ings.some((i) => /betaine|glucoside|isethionate|sarcosinate|glycinate|taurate|sulfosuccinate/.test(i))) out.push(['Sulfate-free', false]);
+  if (has(BUILDUP_SILICONES)) out.push(['Silicones (can build up)', true]);
+  if (ings.some(isProtein)) out.push(['Protein', false]);
+  if (ings.some((i) => ANTI_DANDRUFF.has(i) && i !== 'salicylic acid')) out.push(['Anti-dandruff', false]);
+  if (ings.slice(0, 4).some((i) => DRYING_ALCOHOLS.has(i))) out.push(['Drying alcohol high up', true]);
+  if (ings.some((i) => /fragrance|parfum/.test(i))) out.push(['Fragrance', false]);
+  return out;
+}
+
+/** On the Hair tab, an undetected product that reads like skin care is most likely its hair version. */
+const HAIR_EQUIVALENT: Partial<Record<ProductCategory, ProductCategory>> = {
+  cleanser: 'shampoo',
+  serum_oil_anhydrous: 'hair_oil_serum',
+  moisturizer: 'leave_in',
+  serum_water: 'leave_in',
+  toner_essence: 'leave_in',
+};
+const SKIN_CATEGORIES = (Object.keys(CATEGORY_LABEL) as ProductCategory[]).filter((c) => areaOfCategory(c) === 'skin' && !MAKEUP_CATEGORIES.includes(c));
+
+function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; onBack: () => void; onAdd: (p: Product) => void }) {
   const fuzzy = draft.source === 'ocr';
   const [name, setName] = useState(draft.name);
   const [brand, setBrand] = useState(draft.brand);
@@ -143,7 +169,8 @@ function ReviewForm({ draft, onBack, onAdd }: { draft: Draft; onBack: () => void
   const c = useMemo(() => classifyIngredients(ings), [ings]);
   const [category, setCategory] = useState<ProductCategory | null>(null);
   // The name wins for makeup (a lipstick and a mascara can share ingredients).
-  const cat = category ?? guessCategoryFromName(`${brand} ${name}`) ?? c.guessedCategory;
+  const guessed = c.guessedCategory;
+  const cat = category ?? guessCategoryFromName(`${brand} ${name}`) ?? (area === 'hair' ? HAIR_EQUIVALENT[guessed] ?? guessed : guessed);
   const untranslated = ings.filter(hasCjk);
 
   return (
@@ -166,18 +193,31 @@ function ReviewForm({ draft, onBack, onAdd }: { draft: Draft; onBack: () => void
       <label className="field">
         <span>Step type</span>
         <select className="input" value={cat} onChange={(e) => setCategory(e.target.value as ProductCategory)}>
-          {(Object.keys(CATEGORY_ORDER) as ProductCategory[]).map((k) => (
-            <option key={k} value={k}>{CATEGORY_LABEL[k]}</option>
+          {([['Skin care', SKIN_CATEGORIES], ['Makeup', MAKEUP_CATEGORIES], ['Hair', HAIR_CATEGORIES]] as const).map(([group, list]) => (
+            <optgroup key={group} label={group}>
+              {list.map((k) => (
+                <option key={k} value={k}>{CATEGORY_LABEL[k]}</option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>
 
+      {areaOfCategory(cat) !== area && (
+        <p className="route-note">This looks like a {areaOfCategory(cat) === 'hair' ? 'hair' : 'skin care or makeup'} product, so it will go in your {areaOfCategory(cat) === 'hair' ? 'Hair' : 'Skin & Makeup'} routine. Change the step type if that’s wrong.</p>
+      )}
       <div className="detected">
-        <BaseBadge base={c.baseType} />
-        {c.activeGroups
-          .filter((g) => g !== 'mineral_uv_filter' || cat === 'sunscreen')
-          .map((g) => <span key={g} className="chip">{ACTIVE_LABEL[g]}</span>)}
-        {c.pillingRiskScore >= 2 && <span className="chip warn">Gel-formers: pilling-prone</span>}
+        {areaOfCategory(cat) === 'hair' ? (
+          hairTraits(ings).map(([t, warn]) => <span key={t} className={`chip ${warn ? 'warn' : ''}`}>{t}</span>)
+        ) : (
+          <>
+            <BaseBadge base={c.baseType} />
+            {c.activeGroups
+              .filter((g) => g !== 'mineral_uv_filter' || cat === 'sunscreen')
+              .map((g) => <span key={g} className="chip">{ACTIVE_LABEL[g]}</span>)}
+            {c.pillingRiskScore >= 2 && <span className="chip warn">Gel-formers: pilling-prone</span>}
+          </>
+        )}
       </div>
 
       {sourceLang && (

@@ -5,6 +5,7 @@ A mobile-first web app that checks a skincare and makeup routine for:
 - **Chemical clashes**, e.g. retinoid + exfoliating acids, Vitamin C + copper peptides
 - **Makeup pilling and sliding**, e.g. water-based makeup over silicone sunscreen, a silicone primer under a water-based foundation, face oil under foundation, gel-heavy serums under mineral SPF
 - **Layering order mistakes**, e.g. skincare over sunscreen, oil before a water serum, cleanser not first, powder before foundation, anything after setting spray. Includes a one-tap **Auto-Fix Order** button.
+- **Hair routines** (Hair tab): a wash-day and a between-washes routine. Checks wash-day order (shampoo → conditioner/mask → leave-in → heat protectant → stylers → oil/hairspray), silicone build-up without a clarifying wash, protein overload, and (after the hair quiz) sulfates on colored or curly hair, drying alcohol, missing heat protectant and flaky scalp. Hair products are recognized by name or ingredients and filed under Hair automatically.
 
 Steps cover skincare (cleanser, toner/essence, serums, oils, moisturizer, sunscreen) and a full face of makeup: primer, foundation/concealer, blush/bronzer, setting powder, eye makeup, lip and setting spray. Eye and lip makeup may go anywhere after skincare, and blush and powder in either order; the step type is guessed from the product name (English, Korean, Japanese) and ingredients.
 

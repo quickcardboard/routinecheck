@@ -39,4 +39,29 @@ export const PRESETS: Preset[] = [
     slot: 'pm',
     productIds: ['cream-cleanser', 'retinol-serum', 'barrier-cream'],
   },
+  // ---- Hair ----
+  {
+    id: 'hair-wrong-order',
+    label: 'Shower mix-up',
+    slot: 'wash',
+    productIds: ['light-conditioner', 'sf-shampoo', 'volume-mousse', 'heat-protectant', 'hairspray', 'argan-oil'],
+  },
+  {
+    id: 'hair-buildup',
+    label: 'Silicone build-up',
+    slot: 'wash',
+    productIds: ['sf-shampoo', 'silicone-conditioner', 'keratin-leave-in', 'silicone-serum'],
+  },
+  {
+    id: 'hair-protein',
+    label: 'Protein overload',
+    slot: 'wash',
+    productIds: ['volume-shampoo', 'protein-mask', 'keratin-leave-in', 'heat-protectant'],
+  },
+  {
+    id: 'hair-curly',
+    label: 'Curly wash day',
+    slot: 'wash',
+    productIds: ['sf-shampoo', 'rich-conditioner', 'leave-in-cream', 'curl-gel', 'argan-oil'],
+  },
 ];

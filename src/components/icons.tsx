@@ -106,3 +106,27 @@ export const CheckIcon = (p: P) => (
     <path d="m5 12.5 4.5 4.5L19 7.5" />
   </Svg>
 );
+
+/** Hair tab: flowing strands. */
+export const HairIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M7 21c-1.5-3-1.5-6 0-9s1.5-6 0-9" />
+    <path d="M12 21c-1.5-3-1.5-6 0-9s1.5-6 0-9" />
+    <path d="M17 21c-1.5-3-1.5-6 0-9s1.5-6 0-9" />
+  </Svg>
+);
+
+/** Wash day. */
+export const DropIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 3c3.5 4.2 6 7.6 6 10.5a6 6 0 0 1-12 0C6 10.6 8.5 7.2 12 3z" />
+  </Svg>
+);
+
+/** Between washes (refresh). */
+export const SparkleIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+    <path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z" />
+  </Svg>
+);
