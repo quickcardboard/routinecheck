@@ -453,3 +453,18 @@ label.btn { cursor: pointer; }
 .confirm-box span { color: var(--muted); font-size: 13px; }
 .confirm-box .row { margin-top: 6px; }
 .results-h { list-style: none; margin: 12px 2px 4px; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--rosegold); }
+
+/* ---------- Photo capture ---------- */
+.viewfinder .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.shutter {
+  position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%);
+  width: 58px; height: 58px; border-radius: 50%; border: 4px solid rgba(255,255,255,.9);
+  background: rgba(255,255,255,.35); box-shadow: 0 0 0 2px rgba(59,35,48,.25);
+}
+.shutter:active { background: #fff; }
+.scan-failed { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; padding: 14px; border-radius: 18px; background: #fff; border: 1.5px solid var(--rose); font-size: 13px; }
+.scan-failed strong { font-size: 15px; color: var(--rose-deep); }
+.scan-failed span { color: var(--muted); margin-bottom: 6px; }
+.review-photo { margin-bottom: 10px; border-radius: 14px; background: #fff; border: 1px solid var(--blush-2); padding: 8px 12px; font-size: 13px; }
+.review-photo summary { cursor: pointer; font-weight: 600; color: var(--rose-deep); }
+.review-photo img { display: block; width: 100%; margin-top: 8px; border-radius: 10px; }

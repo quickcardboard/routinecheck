@@ -109,6 +109,8 @@ const KO: Record<string, string> = {
   '산화철': 'iron oxides', '황색산화철': 'iron oxides', '적색산화철': 'iron oxides', '흑색산화철': 'iron oxides',
   '향료': 'fragrance', '리날룰': 'linalool', '리모넨': 'limonene', '시트로넬올': 'citronellol', '제라니올': 'geraniol', '시트랄': 'citral',
   '유제놀': 'eugenol', '쿠마린': 'coumarin', '헥실신나말': 'hexyl cinnamal',
+  // more emulsifiers, film formers and texture agents (e.g. Japanese sunscreens)
+  '덱스트린팔미테이트': 'dextrin palmitate', '자일리톨': 'xylitol', '글리세릴베헤네이트': 'glyceryl behenate', '스테아로일글루타믹애씨드': 'stearoyl glutamic acid', '소르비탄다이스테아레이트': 'sorbitan distearate', '폴리실리콘-9': 'polysilicone-9', '피이지-12': 'peg-12', '비에이치티': 'bht', '트라이에틸헥사노인': 'triethylhexanoin', '다이아이소프로필세바케이트': 'diisopropyl sebacate', '아이소스테아릭애씨드': 'isostearic acid', '알루미늄하이드록사이드': 'aluminum hydroxide', '하이드로젠다이메티콘': 'hydrogen dimethicone', '트라이에톡시카프릴릴실레인': 'triethoxycaprylylsilane', '소르비탄세스퀴아이소스테아레이트': 'sorbitan sesquiisostearate', '소듐스테아로일글루타메이트': 'sodium stearoyl glutamate',
 };
 
 const JA: Record<string, string> = {
@@ -207,6 +209,8 @@ const JA: Record<string, string> = {
   // pigments, fragrance
   '酸化鉄': 'iron oxides', '香料': 'fragrance', 'リナロール': 'linalool', 'リモネン': 'limonene', 'シトロネロール': 'citronellol', 'ゲラニオール': 'geraniol',
   'シトラール': 'citral', 'オイゲノール': 'eugenol', 'クマリン': 'coumarin', 'ヘキシルシンナマル': 'hexyl cinnamal',
+  // more emulsifiers, film formers and texture agents (e.g. Japanese sunscreens)
+  'パルミチン酸デキストリン': 'dextrin palmitate', 'キシリトール': 'xylitol', 'ベヘン酸グリセリル': 'glyceryl behenate', 'ステアロイルグルタミン酸': 'stearoyl glutamic acid', 'ジステアリン酸ソルビタン': 'sorbitan distearate', 'ポリシリコーン-9': 'polysilicone-9', 'peg-12': 'peg-12', 'bht': 'bht', 'トリエチルヘキサノイン': 'triethylhexanoin', 'セバシン酸ジイソプロピル': 'diisopropyl sebacate', 'イソステアリン酸': 'isostearic acid', '水酸化al': 'aluminum hydroxide', 'ハイドロゲンジメチコン': 'hydrogen dimethicone', 'トリエトキシカプリリルシラン': 'triethoxycaprylylsilane', 'セスキイソステアリン酸ソルビタン': 'sorbitan sesquiisostearate', 'ステアロイルグルタミン酸na': 'sodium stearoyl glutamate', 'dtpa-5na': 'pentasodium pentetate',
 };
 
 const CJK_RE = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}]/u;

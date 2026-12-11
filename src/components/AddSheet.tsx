@@ -148,7 +148,17 @@ function ReviewForm({ draft, onBack, onAdd }: { draft: Draft; onBack: () => void
 
   return (
     <div className="review">
-      {draft.imageUrl && <img src={draft.imageUrl} alt="" className="review-img" />}
+      {draft.photoUrl ? (
+        <details className="review-photo">
+          <summary>Compare with your photo ({ings.length} ingredient{ings.length === 1 ? '' : 's'} read)</summary>
+          <img src={draft.photoUrl} alt="The label photo that was read" />
+        </details>
+      ) : (
+        draft.imageUrl && <img src={draft.imageUrl} alt="" className="review-img" />
+      )}
+      {draft.photoUrl && (
+        <p className="tiny muted">Scanning can miss or misread names on glossy or curved labels. Open your photo above and add anything missing to the list.</p>
+      )}
       <div className="row">
         <input className="input" placeholder="Brand" value={brand} onChange={(e) => setBrand(e.target.value)} />
         <input className="input" placeholder="Product name" value={name} onChange={(e) => setName(e.target.value)} />

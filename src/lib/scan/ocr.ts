@@ -4,6 +4,7 @@
  * scripts/copy-ocr-assets.mjs) and the worker is kept warm between frames.
  */
 import type { Worker } from 'tesseract.js';
+import { mergeIngredientLists, scoreIngredientList } from '../engine/parser';
 
 export type OcrLang = 'eng' | 'kor' | 'jpn';
 export const OCR_LANG_LABEL: Record<OcrLang, string> = { eng: 'EN', kor: '한국어', jpn: '日本語' };
@@ -76,6 +77,7 @@ export function preprocess(
   srcH: number,
   crop = { x: 0, y: 0, w: 1, h: 1 },
   targetWidth = 1600,
+  binarize = false,
 ): HTMLCanvasElement {
   const sx = Math.round(srcW * crop.x);
   const sy = Math.round(srcH * crop.y);
@@ -114,8 +116,38 @@ export function preprocess(
     if (invert) v = 255 - v;
     d[i] = d[i + 1] = d[i + 2] = v;
   }
+  if (binarize) adaptiveThreshold(d, canvas.width, canvas.height);
   ctx.putImageData(img, 0, 0);
   return canvas;
+}
+
+/**
+ * Black/white by comparing each pixel with its neighbourhood average. Handles
+ * glare, gradients and colored packaging (e.g. dark text on a shiny blue tube)
+ * far better than one global contrast stretch.
+ */
+function adaptiveThreshold(d: Uint8ClampedArray, w: number, h: number) {
+  const r = Math.max(8, Math.round(w / 40));
+  const integral = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) {
+      row += d[(y * w + x) * 4];
+      integral[(y + 1) * (w + 1) + x + 1] = integral[y * (w + 1) + x + 1] + row;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(w, x + r + 1);
+      const sum = integral[y1 * (w + 1) + x1] - integral[y0 * (w + 1) + x1] - integral[y1 * (w + 1) + x0] + integral[y0 * (w + 1) + x0];
+      const mean = sum / ((x1 - x0) * (y1 - y0));
+      const i = (y * w + x) * 4;
+      d[i] = d[i + 1] = d[i + 2] = d[i] < mean - 10 ? 0 : 255;
+    }
+  }
 }
 
 export type OcrMode = 'block' | 'sparse';
@@ -142,11 +174,76 @@ export function recognizeCanvas(canvas: HTMLCanvasElement, mode: OcrMode = 'bloc
   return job;
 }
 
-/** For uploaded photos (fallback path): read in both modes, return both texts. */
-export async function recognizeFile(file: File, lang: OcrLang = 'eng'): Promise<{ block: string; sparse: string }> {
-  const bitmap = await createImageBitmap(file);
-  const canvas = preprocess(bitmap, bitmap.width, bitmap.height, undefined, 2000);
-  const block = await recognizeCanvas(canvas, 'block', lang);
-  const sparse = await recognizeCanvas(canvas, 'sparse', lang);
-  return { block, sparse };
+/**
+ * A still photo for thorough reading. Uses the camera's full-resolution photo
+ * mode where the browser supports it (much sharper than a video frame).
+ */
+export async function capturePhoto(video: HTMLVideoElement, track?: MediaStreamTrack): Promise<ImageBitmap> {
+  const IC = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => { takePhoto(): Promise<Blob> } }).ImageCapture;
+  if (IC && track) {
+    try {
+      const blob = await Promise.race([
+        new IC(track).takePhoto(),
+        new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 2500)),
+      ]);
+      return await createImageBitmap(blob);
+    } catch {
+      /* fall back to the video frame */
+    }
+  }
+  return createImageBitmap(video);
+}
+
+export interface PhotoResult {
+  list: string[];
+  lang: OcrLang;
+}
+
+/**
+ * Read one still photo thoroughly: several clean-up variants × two layout
+ * modes, merged. Stops early once the list is solid, and always within the
+ * time budget, so the user is never left waiting.
+ */
+export async function analyzePhoto(
+  source: CanvasImageSource & { width: number; height: number },
+  opts: {
+    langs: OcrLang[];
+    crop?: { x: number; y: number; w: number; h: number };
+    budgetMs?: number;
+    parse: (text: string, lang: OcrLang) => string[];
+    onProgress?: (list: string[], step: number, steps: number) => void;
+    isCancelled?: () => boolean;
+  },
+): Promise<PhotoResult> {
+  const start = Date.now();
+  const budget = opts.budgetMs ?? 25000;
+  const passes: { binarize: boolean; mode: OcrMode; width: number }[] = [
+    { binarize: true, mode: 'sparse', width: 2200 },
+    { binarize: false, mode: 'block', width: 2000 },
+    { binarize: true, mode: 'block', width: 2200 },
+    { binarize: false, mode: 'sparse', width: 2000 },
+  ];
+  const steps = passes.length * opts.langs.length;
+  let best: PhotoResult = { list: [], lang: opts.langs[0] };
+  let step = 0;
+  for (const lang of opts.langs) {
+    let merged: string[] = [];
+    let quiet = 0;
+    for (const [n, p] of passes.entries()) {
+      if (opts.isCancelled?.() || Date.now() - start > budget) return best;
+      const canvas = preprocess(source, source.width, source.height, opts.crop, p.width, p.binarize);
+      const list = opts.parse(await recognizeCanvas(canvas, p.mode, lang), lang);
+      const before = merged.length;
+      merged = merged.length ? mergeIngredientLists(merged, list) : list;
+      quiet = merged.length > before ? 0 : quiet + 1;
+      step++;
+      if (scoreIngredientList(merged).known > scoreIngredientList(best.list).known) best = { list: merged, lang };
+      opts.onProgress?.(best.list, step, steps);
+      const { known, good } = scoreIngredientList(merged);
+      if (good && quiet >= 1 && n >= 1) return best; // solid and nothing new
+      if (n === 1 && known < 2 && opts.langs.length > 1) break; // wrong language: try the next one
+    }
+    if (scoreIngredientList(best.list).good) return best;
+  }
+  return best;
 }

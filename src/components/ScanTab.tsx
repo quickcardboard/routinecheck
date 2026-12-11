@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { isKnownIngredient, mergeIngredientLists, parseIngredientList, scoreIngredientList } from '../lib/engine/parser';
+import { isKnownIngredient, parseIngredientList, scoreIngredientList } from '../lib/engine/parser';
 import { hasCjk } from '../lib/engine/cjkInci';
 import { FlashlightIcon, ImageIcon } from './icons';
 import type { Product } from '../lib/engine/types';
 import { lookupBarcode } from '../lib/scan/barcode';
 import {
   OCR_LANG_LABEL,
+  analyzePhoto,
+  capturePhoto,
   languageHintFromBarcode,
   prewarmOcr,
   preprocess,
   recognizeCanvas,
-  recognizeFile,
   type OcrLang,
-  type OcrMode,
 } from '../lib/scan/ocr';
 
 export interface ScanDraft {
@@ -22,11 +22,13 @@ export interface ScanDraft {
   source: Product['source'];
   barcode?: string;
   imageUrl?: string;
+  /** The label photo that was read, shown on the review screen (never saved). */
+  photoUrl?: string;
   /** Set when the label was read in Korean/Japanese and translated to English INCI. */
   translatedFrom?: 'Korean' | 'Japanese';
 }
 
-type Phase = 'starting' | 'live' | 'error';
+type Phase = 'starting' | 'live' | 'analyzing' | 'failed' | 'error';
 type LangChoice = 'auto' | OcrLang;
 
 const LANGS: OcrLang[] = ['eng', 'kor', 'jpn'];
@@ -35,7 +37,17 @@ const LANGS: OcrLang[] = ['eng', 'kor', 'jpn'];
  * (e.g. "ol z2"). Keep only names we could translate, plus untranslated CJK
  * names so the review screen can flag them.
  */
-const forLang = (list: string[], lang: OcrLang) => (lang === 'eng' ? list : list.filter((i) => isKnownIngredient(i) || hasCjk(i)));
+/** Warning/direction sentences that slip past the stop markers ("…상담할것", "…ください"). */
+const SENTENCE_RE = /[。:：!?！？]|할\s*것|경우|하십시오|하세요|ください|です|ます|しない|して/;
+const forLang = (list: string[], lang: OcrLang) =>
+  lang === 'eng' ? list : list.filter((i) => isKnownIngredient(i) || (hasCjk(i) && i.length <= 40 && !SENTENCE_RE.test(i)));
+/** On a poor read, untranslated Korean/Japanese pieces are mostly OCR noise: drop them. */
+const dropNoise = (list: string[]) => {
+  const known = list.filter(isKnownIngredient).length;
+  const unknownCjk = list.filter((i) => !isKnownIngredient(i) && hasCjk(i)).length;
+  return unknownCjk > known / 3 ? list.filter((i) => isKnownIngredient(i) || !hasCjk(i)) : list;
+};
+const parseFor = (text: string, lang: OcrLang) => forLang(parseIngredientList(text, { fuzzy: true }), lang);
 const TRANSLATED: Record<OcrLang, ScanDraft['translatedFrom']> = { eng: undefined, kor: 'Korean', jpn: 'Japanese' };
 const CHOICE_KEY = 'routinecheck:ocrLang';
 const LAST_KEY = 'routinecheck:lastLang';
@@ -45,11 +57,16 @@ type BarcodeState = { code: string; status: 'looking' | 'missing' } | null;
 
 /** The part of the frame we read: a centered box (matches the on-screen guide). */
 const CROP = { x: 0.05, y: 0.12, w: 0.9, h: 0.76 };
+/** An ingredient-list header in English, Korean or Japanese. */
+const HEADER_RE = /成分|성분|ingredi|\binci\b|composition/i;
+/** Take the photo anyway after this long if the camera sees a lot of text. */
+const AUTO_SHOT_MS = 9000;
 
 /**
  * One camera view that does both jobs automatically:
  *  - a barcode is decoded continuously → product database lookup
- *  - the ingredient list is OCR'd continuously → auto-accepts when it looks real
+ *  - when an ingredient list comes into view, one photo is taken and read
+ *    thoroughly (several clean-up passes), so nobody has to hold still for long.
  * A barcode that isn't in the database is remembered with the scanned list.
  */
 export function ScanTab({
@@ -64,23 +81,29 @@ export function ScanTab({
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const doneRef = useRef(false);
+  const shootingRef = useRef(false);
+  const cancelledRef = useRef(false);
   const barcodeRef = useRef<string | undefined>(undefined);
-  const bestRef = useRef<{ text: string; list: string[]; known: number } | null>(null);
-  // Language: 'auto' cycles EN → 한국어 → 日本語 until one reads real ingredients, then locks.
+  // Language: 'auto' cycles EN → 한국어 → 日本語 until one reads the label, then locks.
   const [choice, setChoice] = useState<LangChoice>(readChoice);
   const choiceRef = useRef<LangChoice>(choice);
   const langRef = useRef<OcrLang>(choice === 'auto' ? lastLang() : choice);
   const lockedRef = useRef(choice !== 'auto');
-  const resetRef = useRef(false);
   const [lang, setLang] = useState<OcrLang>(langRef.current);
 
   const [phase, setPhase] = useState<Phase>('starting');
+  const phaseRef = useRef<Phase>('starting');
+  const setPhaseBoth = (p: Phase) => {
+    phaseRef.current = p;
+    setPhase(p);
+  };
   const [barcode, setBarcode] = useState<BarcodeState>(null);
   const [found, setFound] = useState<string[]>([]);
-  const [reading, setReading] = useState(false);
-  const [slowHint, setSlowHint] = useState(false);
+  const [progress, setProgress] = useState<{ step: number; steps: number } | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [torch, setTorch] = useState<boolean | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [loopRun, setLoopRun] = useState(0);
 
   const finish = (d: ScanDraft) => {
     if (doneRef.current) return;
@@ -89,13 +112,72 @@ export function ScanTab({
     onDraft(d);
   };
 
+  /** Languages to try on a photo: the locked/chosen one, else current first. */
+  const langOrder = (): OcrLang[] =>
+    choiceRef.current !== 'auto' || lockedRef.current ? [langRef.current] : [langRef.current, ...LANGS.filter((l) => l !== langRef.current)];
+
+  /** Read one still image thoroughly, then go to review (or offer a retake). */
+  const readPhoto = async (bitmap: ImageBitmap, crop: typeof CROP | undefined) => {
+    shootingRef.current = true;
+    setPhaseBoth('analyzing');
+    setFound([]);
+    setProgress(null);
+    const shown = document.createElement('canvas');
+    shown.width = bitmap.width;
+    shown.height = bitmap.height;
+    shown.getContext('2d')!.drawImage(bitmap, 0, 0);
+    const url = await new Promise<string>((res) => shown.toBlob((b) => res(b ? URL.createObjectURL(b) : ''), 'image/jpeg', 0.85));
+    setPhotoUrl(url);
+    try {
+      const { list, lang: readLang } = await analyzePhoto(bitmap, {
+        langs: langOrder(),
+        crop,
+        parse: parseFor,
+        isCancelled: () => cancelledRef.current,
+        onProgress: (l, step, steps) => {
+          setFound(l);
+          setProgress({ step, steps });
+        },
+      });
+      if (cancelledRef.current) return;
+      const clean = dropNoise(list);
+      if (scoreIngredientList(clean).known >= 2) {
+        if (choiceRef.current === 'auto') localStorage.setItem(LAST_KEY, readLang);
+        finish({ name: '', brand: '', ingredientsText: clean.join(', '), source: 'ocr', barcode: barcodeRef.current, photoUrl: url, translatedFrom: TRANSLATED[readLang] });
+      } else {
+        setPhaseBoth('failed');
+      }
+    } catch {
+      setPhaseBoth('failed');
+    }
+  };
+
+  const shoot = async () => {
+    const video = videoRef.current;
+    if (!video || shootingRef.current || doneRef.current || !video.videoWidth) return;
+    shootingRef.current = true;
+    navigator.vibrate?.(40);
+    const bitmap = await capturePhoto(video, streamRef.current?.getVideoTracks()[0]);
+    await readPhoto(bitmap, CROP);
+  };
+
+  const retake = () => {
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    setPhotoUrl(null);
+    setFound([]);
+    setProgress(null);
+    shootingRef.current = false;
+    setPhaseBoth('live');
+    setLoopRun((n) => n + 1);
+  };
+
   useEffect(() => {
-    let cancelled = false;
+    cancelledRef.current = false;
     prewarmOcr(); // load the OCR engine while the camera starts
     let stopBarcode: (() => void) | undefined;
 
     const handleBarcode = async (code: string) => {
-      if (barcodeRef.current || doneRef.current) return;
+      if (barcodeRef.current || doneRef.current || shootingRef.current) return;
       barcodeRef.current = code;
       navigator.vibrate?.(30);
       const saved = findSaved(code);
@@ -108,12 +190,11 @@ export function ScanTab({
       if (hint && choiceRef.current === 'auto' && !lockedRef.current && hint !== langRef.current) {
         langRef.current = hint;
         setLang(hint);
-        resetRef.current = true;
       }
       setBarcode({ code, status: 'looking' });
       try {
         const hit = await lookupBarcode(code);
-        if (hit?.ingredientsText && !cancelled) {
+        if (hit?.ingredientsText && !cancelledRef.current && !shootingRef.current) {
           const list = parseIngredientList(hit.ingredientsText);
           if (list.length >= 3) {
             finish({ name: hit.name, brand: hit.brand, ingredientsText: hit.ingredientsText, source: 'barcode', barcode: code, imageUrl: hit.imageUrl });
@@ -123,74 +204,7 @@ export function ScanTab({
       } catch {
         /* offline or blocked — fall through to label reading */
       }
-      if (!cancelled) setBarcode({ code, status: 'missing' });
-    };
-
-    const ocrLoop = async () => {
-      const video = videoRef.current!;
-      const frames: { list: string[]; mode: OcrMode }[] = [];
-      let n = 0;
-      let lastSize = 0;
-      while (!cancelled && !doneRef.current) {
-        if (video.readyState < 2 || !video.videoWidth) {
-          await new Promise((r) => setTimeout(r, 200));
-          continue;
-        }
-        setReading(true);
-        const canvas = preprocess(video, video.videoWidth, video.videoHeight, CROP);
-        let text = '';
-        if (resetRef.current) {
-          // Language changed: frames read in another language don't count.
-          resetRef.current = false;
-          frames.length = 0;
-          lastSize = 0;
-          n = 0;
-        }
-        const frameLang = langRef.current;
-        const mode: OcrMode = n++ % 2 === 0 ? 'block' : 'sparse';
-        try {
-          text = await recognizeCanvas(canvas, mode, frameLang);
-        } catch {
-          setPhase('error');
-          return;
-        }
-        if (cancelled || doneRef.current) return;
-        const list = forLang(parseIngredientList(text, { fuzzy: true }), frameLang);
-        if (frameLang !== langRef.current) continue; // switched mid-frame
-        const known = scoreIngredientList(list).known;
-        if (known === 0) {
-          frames.length = 0; // pointed away from the label (or wrong language): start over
-          lastSize = 0;
-          n = 0;
-          if (choiceRef.current === 'auto' && !lockedRef.current) {
-            const next = LANGS[(LANGS.indexOf(frameLang) + 1) % LANGS.length];
-            langRef.current = next;
-            setLang(next);
-          }
-          continue;
-        }
-        if (known >= 2 && !lockedRef.current) {
-          lockedRef.current = true;
-          localStorage.setItem(LAST_KEY, frameLang);
-        }
-        frames.push({ list, mode });
-        // Base = the clearest block-mode frame (keeps label order); then add any
-        // recognized ingredients the other frames/modes caught.
-        const pool = frames.some((f) => f.mode === 'block') ? frames.filter((f) => f.mode === 'block') : frames;
-        const base = pool.reduce((a, b) => (scoreIngredientList(b.list).known > scoreIngredientList(a.list).known ? b : a));
-        const merged = frames.reduce((acc, f) => (f === base ? acc : mergeIngredientLists(acc, f.list)), base.list);
-        bestRef.current = { text: merged.join(', '), list: merged, known: scoreIngredientList(merged).known };
-        setFound(merged);
-        const grew = merged.length > lastSize;
-        lastSize = merged.length;
-        const { good } = scoreIngredientList(merged);
-        // Accept once the list looks real and the last frame added nothing new.
-        // Needs at least one frame of each mode.
-        if (good && ((!grew && frames.length >= 2) || frames.length >= 6)) {
-          finish({ name: '', brand: '', ingredientsText: merged.join(', '), source: 'ocr', barcode: barcodeRef.current, translatedFrom: TRANSLATED[frameLang] });
-          return;
-        }
-      }
+      if (!cancelledRef.current) setBarcode({ code, status: 'missing' });
     };
 
     (async () => {
@@ -199,7 +213,7 @@ export function ScanTab({
           video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: false,
         });
-        if (cancelled) {
+        if (cancelledRef.current) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
@@ -213,7 +227,7 @@ export function ScanTab({
           track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => {});
         }
         if (caps.torch) setTorch(false);
-        setPhase('live');
+        setPhaseBoth('live');
 
         const { BrowserMultiFormatReader } = await import('@zxing/browser');
         const { BarcodeFormat, DecodeHintType } = await import('@zxing/library');
@@ -222,27 +236,73 @@ export function ScanTab({
           BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODE_128,
         ]);
         const reader = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 250 });
-        if (!cancelled) {
+        if (!cancelledRef.current) {
           const controls = await reader.decodeFromVideoElement(video, (result) => {
             if (result) handleBarcode(result.getText());
           });
           stopBarcode = () => controls.stop();
         }
-        ocrLoop();
       } catch {
-        if (!cancelled) setPhase('error');
+        if (!cancelledRef.current) setPhaseBoth('error');
       }
     })();
 
-    const hintTimer = setTimeout(() => setSlowHint(true), 15000);
     return () => {
-      cancelled = true;
-      clearTimeout(hintTimer);
+      cancelledRef.current = true;
       stopBarcode?.();
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Live watch: quick reads only to notice an ingredient list, then take a photo.
+  useEffect(() => {
+    if (phase !== 'live') return;
+    let stop = false;
+    (async () => {
+      const video = videoRef.current!;
+      const started = Date.now();
+      let textSeen = false;
+      while (!stop && !cancelledRef.current && !doneRef.current && !shootingRef.current) {
+        if (video.readyState < 2 || !video.videoWidth) {
+          await new Promise((r) => setTimeout(r, 200));
+          continue;
+        }
+        const frameLang = langRef.current;
+        let text = '';
+        try {
+          text = await recognizeCanvas(preprocess(video, video.videoWidth, video.videoHeight, CROP, 1400), 'sparse', frameLang);
+        } catch {
+          setPhaseBoth('error');
+          return;
+        }
+        if (stop || shootingRef.current || doneRef.current) return;
+        const list = parseFor(text, frameLang);
+        const known = scoreIngredientList(list).known;
+        if (known > 0) setFound(list);
+        const separators = (text.match(/[、,，]/g) ?? []).length;
+        const looksLikeList = HEADER_RE.test(text) || known >= 2 || separators >= 6;
+        if (known >= 2 && !lockedRef.current && choiceRef.current === 'auto') {
+          lockedRef.current = true;
+          localStorage.setItem(LAST_KEY, frameLang);
+        }
+        textSeen ||= text.replace(/\s/g, '').length > 60;
+        if (looksLikeList || (textSeen && Date.now() - started > AUTO_SHOT_MS)) {
+          await shoot();
+          return;
+        }
+        if (known === 0 && choiceRef.current === 'auto' && !lockedRef.current) {
+          const next = LANGS[(LANGS.indexOf(frameLang) + 1) % LANGS.length];
+          langRef.current = next;
+          setLang(next);
+        }
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, loopRun]);
 
   const toggleTorch = () => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -255,23 +315,8 @@ export function ScanTab({
     if (!file) return;
     setUploading(true);
     try {
-      // Try the current language first; in Auto, fall back to the others.
-      const order = choiceRef.current === 'auto' ? [langRef.current, ...LANGS.filter((l) => l !== langRef.current)] : [langRef.current];
-      let best: string[] = [];
-      let bestLang: OcrLang = order[0];
-      let fallbackText = '';
-      for (const l of order) {
-        const { block, sparse } = await recognizeFile(file, l);
-        const merged = forLang(mergeIngredientLists(parseIngredientList(block, { fuzzy: true }), parseIngredientList(sparse, { fuzzy: true })), l);
-        if (scoreIngredientList(merged).known > scoreIngredientList(best).known) {
-          best = merged;
-          bestLang = l;
-        }
-        fallbackText ||= block;
-        if (scoreIngredientList(merged).good) break;
-      }
-      finish({ name: '', brand: '', ingredientsText: best.length >= 2 ? best.join(', ') : fallbackText, source: 'ocr', barcode: barcodeRef.current, translatedFrom: TRANSLATED[bestLang] });
-    } catch {
+      await readPhoto(await createImageBitmap(file), undefined);
+    } finally {
       setUploading(false);
     }
   };
@@ -282,17 +327,19 @@ export function ScanTab({
     localStorage.setItem(CHOICE_KEY, c);
     lockedRef.current = c !== 'auto';
     const next = c === 'auto' ? langRef.current : c;
-    if (next !== langRef.current) resetRef.current = true;
     langRef.current = next;
     setLang(next);
     setFound([]);
   };
 
   const status = (() => {
+    if (phase === 'analyzing') {
+      const n = found.length ? ` · ${found.length} ingredient${found.length > 1 ? 's' : ''} so far` : '';
+      return `Reading the photo${progress ? ` (pass ${progress.step} of ${progress.steps})` : '…'}${n}`;
+    }
     if (barcode?.status === 'looking') return `Barcode ${barcode.code} found — looking it up…`;
-    if (found.length >= 3) return `Reading… ${found.length} ingredients so far — hold steady`;
     if (barcode?.status === 'missing') return 'Not in the database yet — turn to the ingredient list';
-    if (choice === 'auto' && !found.length) return `Point at the barcode or ingredient list · trying ${OCR_LANG_LABEL[lang]}`;
+    if (choice === 'auto' && !lockedRef.current) return `Point at the barcode or ingredient list · trying ${OCR_LANG_LABEL[lang]}`;
     return 'Point at the barcode or the ingredient list';
   })();
 
@@ -300,7 +347,7 @@ export function ScanTab({
     <div className="scan">
       <div className="lang-chips" role="radiogroup" aria-label="Label language">
         {(['auto', ...LANGS] as LangChoice[]).map((c) => (
-          <button key={c} role="radio" aria-checked={choice === c} className={choice === c ? 'on' : ''} onClick={() => pickLanguage(c)}>
+          <button key={c} role="radio" aria-checked={choice === c} className={choice === c ? 'on' : ''} onClick={() => pickLanguage(c)} disabled={phase === 'analyzing'}>
             {c === 'auto' ? `Auto${choice === 'auto' && lockedRef.current ? ` · ${OCR_LANG_LABEL[lang]}` : ''}` : OCR_LANG_LABEL[c]}
           </button>
         ))}
@@ -308,17 +355,21 @@ export function ScanTab({
       {phase !== 'error' && (
         <div className="viewfinder tall">
           <video ref={videoRef} playsInline muted />
+          {photoUrl && <img className="still" src={photoUrl} alt="The photo being read" />}
           <div className="guide">
             <span className="corner tl" />
             <span className="corner tr" />
             <span className="corner bl" />
             <span className="corner br" />
-            {reading && <div className="scan-line" />}
+            {phase === 'analyzing' && <div className="scan-line" />}
           </div>
-          {torch !== null && (
+          {torch !== null && phase === 'live' && (
             <button className={`torch ${torch ? 'on' : ''}`} onClick={toggleTorch} aria-label="Flashlight"><FlashlightIcon size={20} /></button>
           )}
-          <div className="viewfinder-status">{phase === 'starting' ? 'Opening camera…' : status}</div>
+          {phase === 'live' && (
+            <button className="shutter" onClick={shoot} aria-label="Take photo of the ingredient list" />
+          )}
+          {phase !== 'failed' && <div className="viewfinder-status">{phase === 'starting' ? 'Opening camera…' : status}</div>}
         </div>
       )}
 
@@ -326,11 +377,19 @@ export function ScanTab({
         <p className="muted pad center">Camera unavailable. Allow camera access in your browser settings, or upload a photo below.</p>
       )}
 
-      {barcode?.status === 'missing' && (
+      {phase === 'failed' && (
+        <div className="scan-failed">
+          <strong>Couldn’t read this label</strong>
+          <span>Fill the frame with just the ingredient list, avoid glare (tilt the product slightly), then try again. You can also pick the label language above, or paste the list instead.</span>
+          <button className="btn btn-primary block" onClick={retake}>Try again</button>
+        </div>
+      )}
+
+      {phase === 'live' && barcode?.status === 'missing' && (
         <p className="scan-note">We’ll remember this barcode once you scan its ingredients, so next time it’s instant.</p>
       )}
 
-      {found.length > 0 && (
+      {found.length > 0 && phase !== 'failed' && (
         <div className="found-chips" aria-live="polite">
           {found.slice(0, 14).map((i) => (
             <span key={i} className="chip">{i}</span>
@@ -339,25 +398,18 @@ export function ScanTab({
         </div>
       )}
 
-      {slowHint && !found.length && (
-        <p className="tiny muted center">Tip: fill the box with just the ingredient list, move a little closer, and tilt to avoid glare.</p>
+      {phase === 'live' && (
+        <p className="tiny muted center">The photo is taken automatically when an ingredient list is in the frame, or tap the white button.</p>
       )}
 
       <div className="row">
-        <label className="btn btn-ghost grow center">
-          <input type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
-          {uploading ? 'Reading photo…' : <><ImageIcon /> Upload a photo</>}
-        </label>
-        {found.length >= 2 && (
-          <button
-            className="btn btn-primary grow"
-            onClick={() => {
-              const b = bestRef.current;
-              if (b) finish({ name: '', brand: '', ingredientsText: b.text, source: 'ocr', barcode: barcodeRef.current, translatedFrom: lockedRef.current ? TRANSLATED[langRef.current] : undefined });
-            }}
-          >
-            Use this list
-          </button>
+        {phase === 'analyzing' ? (
+          <button className="btn btn-ghost grow" onClick={retake}>Cancel and retake</button>
+        ) : (
+          <label className="btn btn-ghost grow center">
+            <input type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
+            {uploading ? 'Reading photo…' : <><ImageIcon /> Upload a photo</>}
+          </label>
         )}
       </div>
       <p className="tiny muted center">Everything is read on your phone. Nothing is uploaded.</p>

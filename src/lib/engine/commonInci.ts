@@ -4,6 +4,8 @@
  * frame contains a real ingredient list during auto-scan.
  */
 export const COMMON_INCI: string[] = [
+  // added for Japanese/Korean sunscreen labels
+  'aluminum hydroxide', 'bht', 'dextrin palmitate', 'diisopropyl sebacate', 'glyceryl behenate', 'hydrogen dimethicone', 'isostearic acid', 'peg-12', 'pentasodium pentetate', 'polysilicone-9', 'sodium stearoyl glutamate', 'sorbitan distearate', 'sorbitan sesquiisostearate', 'stearoyl glutamic acid', 'triethoxycaprylylsilane', 'triethylhexanoin', 'xylitol',
   // solvents / humectants
   'water', 'glycerin', 'butylene glycol', 'propanediol', 'pentylene glycol', '1,2-hexanediol', 'dipropylene glycol',
   'propylene glycol', 'methylpropanediol', 'caprylyl glycol', 'ethylhexylglycerin', 'hexylene glycol', 'diglycerin',

@@ -158,6 +158,11 @@ function lookupCjk(raw: string, fuzzy: boolean): string {
     }
     if (best && bestDist <= maxDist) return CJK_INCI[best];
   }
+  // The last name often runs into the maker's name on the next line
+  // ("香料" + "花王株式会社" → "香料花王"): accept a known name plus a short tail.
+  let prefix = '';
+  for (const k of CJK_KEYS) if (k.length >= 2 && k.length > prefix.length && key.startsWith(k)) prefix = k;
+  if (prefix && key.length - prefix.length <= 3) return CJK_INCI[prefix];
   return key;
 }
 
@@ -183,7 +188,7 @@ function segmentCjk(raw: string): string[] | null {
 
 /** Where the ingredient list ends on a package: warnings, directions, address… */
 const STOP_MARKERS =
-  /\b(may contain|peut contenir|warnings?|directions|how to use|other information|questions\b|distributed by|dist\.? by|manufactured (by|for)|mfd\.? (by|for)|made in|product of|keep out of reach|for external use|caution|net wt|net\.? wt|best before|exp(iry|iration)?\b|lot\b|batch\b|www\.|https?:)|\+\/-|\[\+\/-\]|사용시의?주의사항|주의사항|사용방법|사용법|제조업자|제조판매업자|책임판매업자|제조번호|사용기한|내용량|원산지|제조국|고객상담|使用上の注意|ご使用上の注意|ご注意|使用方法|使い方|製造販売元|発売元|販売元|内容量|原産国|お問い?合わ?せ/i;
+  /\b(may contain|peut contenir|warnings?|directions|how to use|other information|questions\b|distributed by|dist\.? by|manufactured (by|for)|mfd\.? (by|for)|made in|product of|keep out of reach|for external use|caution|net wt|net\.? wt|best before|exp(iry|iration)?\b|lot\b|batch\b|www\.|https?:)|\+\/-|\[\+\/-\]|사용시의?주의사항|주의사항|사용방법|사용법|제조업자|제조판매업자|책임판매업자|제조번호|사용기한|내용량|원산지|제조국|고객상담|使用上の注意|ご使用上の注意|ご注意|使用方法|使い方|製造販売元|発売元|販売元|内容量|原産国|お問い?合わ?せ|株式会社|〒/i;
 
 /** Lines like "Avobenzone 3% ....... Sunscreen" in a US Drug Facts panel. */
 function extractDrugFactsActives(section: string, fuzzy: boolean): string[] {
@@ -282,7 +287,8 @@ export function parseIngredientList(text: string, opts: { fuzzy?: boolean } = {}
   const inactive = t.match(/\binactive\s+ingredients?\b\s*[:.\-]?/i);
   const jpOther = t.match(/その他の成分\s*[:]?/);
   const jpActive = t.search(/有効成分/);
-  const cjkHeader = t.match(/(?:全成分|전성분|성분명|\[성분\]|【成分】)\s*[:\]】)]?/);
+  // Plain "成分:" / "성분:" too (NFKC has already turned "：" into ":").
+  const cjkHeader = t.match(/(?:全成分|전성분|성분명|\[성분\]|【成分】|表示成分|(?<![有効])成分\s*:|(?<![전])성분\s*:)\s*[:\]】)]?/);
   if (jpOther && jpOther.index !== undefined && jpActive >= 0 && jpActive < jpOther.index) {
     // Japanese quasi-drug (医薬部外品): 有効成分 … その他の成分 …
     const activeText = t.slice(jpActive, jpOther.index).replace(/^有効成分\s*[:]?/, '');

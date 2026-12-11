@@ -69,3 +69,15 @@ describe('Japanese labels → English INCI', () => {
     ]);
   });
 });
+
+describe('Japanese sunscreen label with a plain "成分:" header', () => {
+  it('reads every ingredient after the warnings, up to the maker’s name', () => {
+    const list = parseIngredientList(fixture('ja-sunscreen-label.txt'), { fuzzy: true });
+    expect(list).toHaveLength(33);
+    expect(list.slice(0, 4)).toEqual(['water', 'octinoxate', 'alcohol', 'silica']);
+    expect(list).toContain('bis-ethylhexyloxyphenol methoxyphenyl triazine');
+    expect(list).toContain('sorbitan distearate');
+    expect(list).toContain('polysilicone-9');
+    expect(list.at(-1)).toBe('fragrance'); // "香料" + "山田株式会社" on the next line
+  });
+});
