@@ -1,5 +1,7 @@
 import { buildProduct } from '../lib/engine/parser';
 import type { Product, ProductCategory } from '../lib/engine/types';
+import { ALTERNATIVE_ROWS } from './realAlternatives';
+import { seedById } from './seedProducts';
 
 /**
  * Real products the quizzes recommend: one for each sample step.
@@ -19,20 +21,64 @@ export interface RealProduct extends Product {
   store: Store;
   shopUrl: string;
   sourceUrl: string;
+  /** Why it's on the list, in a few words ("Fragrance-free", "Drugstore"). */
+  why: string;
 }
 
 const shopUrl = (brand: string, name: string) =>
   `https://www.amazon.ca/s?k=${encodeURIComponent(`${brand} ${name}`)}`;
 
-const R = (id: string, replaces: string, brand: string, name: string, category: ProductCategory, store: Store, sourceUrl: string, inci: string): RealProduct => ({
+const R = (id: string, replaces: string, brand: string, name: string, category: ProductCategory, store: Store, sourceUrl: string, inci: string, why = PICK_WHY[replaces] ?? 'Our pick'): RealProduct => ({
   ...buildProduct({ id, brand, name, category, ingredients: inci, source: 'catalog' }),
   replaces,
   store,
   shopUrl: shopUrl(brand, name),
   sourceUrl,
+  why,
 });
 
-export const REAL_PRODUCTS: RealProduct[] = [
+/** Why our pick is first for its step. */
+const PICK_WHY: Record<string, string> = {
+  'gel-cleanser': 'Ceramides, fragrance-free',
+  'cream-cleanser': 'Ceramides, non-foaming',
+  'bha-cleanser': 'Gentle salicylic acid',
+  'cleansing-oil': 'Rinses clean, classic',
+  'hydrating-toner': 'Simple hydration, fragrance-free',
+  'glycolic-toner': 'Budget, well-tested',
+  'ha-serum': 'Budget, fragrance-free',
+  'niacinamide-serum': 'Budget, for oily skin',
+  'vitc-serum': 'Gentle pure vitamin C',
+  'vitc-gentle': 'Stable, gentle form',
+  'retinol-serum': 'Gentle, with ceramides',
+  'bha-liquid': 'The classic BHA',
+  'azelaic-cream': 'Budget, pregnancy-safe',
+  'squalane-oil': 'Pure squalane, budget',
+  'gel-cream': 'Light, oil-free',
+  'barrier-cream': 'Ceramides, fragrance-free',
+  'mineral-spf': 'Zinc, for sensitive skin',
+  'chemical-spf': 'Light, no white cast',
+  'silicone-spf': 'Invisible, primer-like',
+  'silicone-primer': 'Blurs pores',
+  'silicone-foundation': 'Long wear',
+  'water-foundation': 'Light, with SPF',
+  'sf-shampoo': 'Sulfate-free, for curls',
+  'volume-shampoo': 'Light, drugstore',
+  'clarifying-shampoo': 'Removes build-up',
+  'ad-shampoo': 'Zinc pyrithione, drugstore',
+  'light-conditioner': 'Light, won’t weigh down',
+  'rich-conditioner': 'Rich, budget',
+  'protein-mask': 'Strong protein repair',
+  'moisture-mask': 'Deep moisture',
+  'leave-in-spray': 'Light, detangles',
+  'leave-in-cream': 'Slippy, detangles',
+  'curl-cream': 'Soft definition',
+  'curl-gel': 'Strong definition',
+  'volume-mousse': 'Light volume',
+  'heat-protectant': 'Drugstore',
+  'argan-oil': 'Pure argan, budget',
+};
+
+const PICKS: RealProduct[] = [
   R('r-gel-cleanser', 'gel-cleanser', 'CeraVe', 'Foaming Facial Cleanser', 'cleanser', 'amazon',
     'https://incidecoder.com/products/cerave-foaming-cleanser-4',
     'Aqua/Water, Cocamidopropyl Hydroxysultaine, Sodium Lauroyl Sarcosinate, Propanediol, PEG-150 Pentaerythrityl Tetrastearate, PEG-6 Caprylic/Capric Glycerides, Glycerin, Ceramide NP, Ceramide AP, Ceramide EOP, Carbomer, Niacinamide, Sodium Methyl Cocoyl Taurate, Sodium Benzoate, Sodium Chloride, Sodium Lauroyl Lactylate, Sodium Hyaluronate, Cholesterol, Phenoxyethanol, Disodium EDTA, Citric Acid, Phytosphingosine, Xanthan Gum, Ethylhexylglycerin'),
@@ -146,7 +192,27 @@ export const REAL_PRODUCTS: RealProduct[] = [
     'Argania Spinosa Kernel Oil'),
 ];
 
-const byReplaces = new Map(REAL_PRODUCTS.map((p) => [p.replaces, p]));
-export const realById = (id: string) => REAL_PRODUCTS.find((p) => p.id === id);
+const ALTERNATIVES: RealProduct[] = ALTERNATIVE_ROWS.map(([replaces, id, brand, name, category, why, sourceUrl, inci]) =>
+  R(id, replaces, brand, name, category, 'amazon', sourceUrl, inci, why),
+);
+
+/** Our picks first, then the other options. */
+export const REAL_PRODUCTS: RealProduct[] = [...PICKS, ...ALTERNATIVES];
+
+const byId = new Map(REAL_PRODUCTS.map((p) => [p.id, p]));
+const byReplaces = new Map(PICKS.map((p) => [p.replaces, p]));
+export const realById = (id: string) => byId.get(id);
 /** The real product recommended in place of a sample formula (or the sample's own id). */
 export const realFor = (sampleId: string) => byReplaces.get(sampleId)?.id ?? sampleId;
+
+/** Every option for a recommended step, ranked: our pick, then the others in order. */
+export function optionsFor(productId: string): RealProduct[] {
+  const step = byId.get(productId)?.replaces;
+  return step ? REAL_PRODUCTS.filter((p) => p.replaces === step) : [];
+}
+
+/** What kind of product a recommended step is ("Gentle Gel Cleanser"). */
+export function stepLabel(productId: string): string | undefined {
+  const step = byId.get(productId)?.replaces;
+  return step ? seedById(step)?.name : undefined;
+}

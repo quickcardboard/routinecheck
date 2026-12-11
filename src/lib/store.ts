@@ -8,6 +8,8 @@ import type { SkinAnswers } from './recommend/skinQuiz';
 export interface RoutineEntry {
   key: string;
   productId: string;
+  /** From the quiz: a type of product, shown with options, until the user picks or adds their own. */
+  suggested?: true;
 }
 
 /** An example routine being previewed. It never touches the user's own routine. */
@@ -69,7 +71,17 @@ function moveHairProducts(s: State): State {
 const STORAGE_KEY = 'routinecheck:v1';
 let n = 0;
 const newKey = () => `e${Date.now().toString(36)}${(n++).toString(36)}`;
-const entries = (ids: string[]) => ids.map((productId) => ({ key: newKey(), productId }));
+const entries = (ids: string[], suggested = false): RoutineEntry[] =>
+  ids.map((productId) => (suggested ? { key: newKey(), productId, suggested: true } : { key: newKey(), productId }));
+
+/**
+ * The quiz suggestion a newly added product takes the place of: same kind of
+ * product, and the same base when there are two (an oil and a gel cleanser).
+ */
+function suggestionFor(list: RoutineEntry[], product: Product, byId: Map<string, Product>): RoutineEntry | undefined {
+  const same = list.filter((e) => e.suggested && byId.get(e.productId)?.category === product.category);
+  return same.find((e) => byId.get(e.productId)?.baseType === product.baseType) ?? same[0];
+}
 
 function load(): State {
   try {
@@ -129,16 +141,32 @@ export function useRoutineStore() {
      */
     addProduct(current: Slot, product: Product): Slot {
       const slot = slotFor(product, current);
-      setState((s) => ({
-        ...s,
-        demo: undefined,
-        custom: byId.has(product.id) ? s.custom : [product, ...s.custom],
-        [slot]: insertInOrder(s[slot], { key: newKey(), productId: product.id }, product.defaultStepOrder, (id) => byId.get(id)?.defaultStepOrder ?? 0),
-      }));
+      setState((s) => {
+        const custom = byId.has(product.id) ? s.custom : [product, ...s.custom];
+        // Your own product takes the place of the quiz's suggestion for that step
+        // (in the other skin routine too, when the same suggestion is there).
+        const hit = suggestionFor(s[slot], product, byId);
+        if (hit) {
+          const swap = (l: RoutineEntry[]) =>
+            l.map((e) => (e.suggested && e.productId === hit.productId ? { key: e.key, productId: product.id } : e));
+          const other: Slot | undefined = slot === 'am' ? 'pm' : slot === 'pm' ? 'am' : undefined;
+          return { ...s, demo: undefined, custom, [slot]: swap(s[slot]), ...(other ? { [other]: swap(s[other]) } : {}) };
+        }
+        return {
+          ...s,
+          demo: undefined,
+          custom,
+          [slot]: insertInOrder(s[slot], { key: newKey(), productId: product.id }, product.defaultStepOrder, (id) => byId.get(id)?.defaultStepOrder ?? 0),
+        };
+      });
       return slot;
     },
     /** Replace the user's own routine (the quiz does this after asking). */
-    setRoutine: (slot: Slot, ids: string[]) => setState((s) => ({ ...s, demo: undefined, [slot]: entries(ids) })),
+    setRoutine: (slot: Slot, ids: string[], suggested = false) =>
+      setState((s) => ({ ...s, demo: undefined, [slot]: entries(ids, suggested) })),
+    /** Pick one of a step's options: it becomes the user's product for that step. */
+    choose: (slot: Slot, key: string, productId: string) =>
+      update(slot, (l) => l.map((e) => (e.key === key ? { key: e.key, productId } : e))),
     remove: (slot: Slot, key: string) => update(slot, (l) => l.filter((e) => e.key !== key)),
     move: (slot: Slot, key: string, dir: -1 | 1) =>
       update(slot, (l) => {

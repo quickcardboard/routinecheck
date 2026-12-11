@@ -15,6 +15,10 @@ import type { RoutineStore } from '../lib/store';
 import { HAIR_QUESTIONS, recommendHairRoutine } from '../lib/recommend/hairQuiz';
 import { recommendSkinRoutine, SKIN_QUESTIONS } from '../lib/recommend/skinQuiz';
 import { catalogById } from '../data/catalog';
+import { optionsFor, stepLabel, type RealProduct } from '../data/realProducts';
+import { stepOptions } from '../lib/recommend/options';
+import { whyForHair, whyForSkin } from '../lib/recommend/whyForYou';
+import { OptionList } from './OptionList';
 import { AddSheet } from './AddSheet';
 import { ConflictSheet } from './ConflictSheet';
 import { ExportButton } from './ExportCard';
@@ -45,6 +49,8 @@ export function RoutineScreen({
   const presets = PRESETS.filter((p) => areaOfSlot(p.slot) === area);
   const inDemo = !!store.demo && store.demo.slot === slot;
   const [openConflict, setOpenConflict] = useState<ConflictResult | null>(null);
+  /** The card whose product options are open. */
+  const [openOptions, setOpenOptions] = useState<string | null>(null);
 
   const items = store.resolve(slot);
   const allHair = area === 'hair' ? HAIR_SLOTS.flatMap((s) => store.resolve(s).map((i) => i.product)) : undefined;
@@ -67,6 +73,9 @@ export function RoutineScreen({
     const r = recommendSkinRoutine(store.skinProfile);
     return [...(slot === 'pm' ? r.pm : r.am), ...r.am, ...r.pm].map((s) => s.productId);
   }, [area, slot, store.hairProfile, store.skinProfile]);
+  const ctx = { profile: store.hairProfile, allHair, skin: store.skinProfile, am };
+  const whyFor = (p: RealProduct) =>
+    area === 'hair' ? store.hairProfile && whyForHair(p, store.hairProfile) : store.skinProfile && whyForSkin(p, store.skinProfile);
   /** The score is personal: it only shows once the quiz is done (examples always show one). */
   const showScore = inDemo || !!(area === 'hair' ? store.hairProfile : store.skinProfile);
 
@@ -170,20 +179,49 @@ export function RoutineScreen({
             [prev && between(prev.entry.key, entry.key), link].some((c) => c && c.id === worst.id);
           return (
             <Fragment key={entry.key}>
-              <li className="card" style={worst ? { borderLeftColor: SEVERITY_STYLE[worst.severity].color } : undefined}>
+              <li className={`card ${entry.suggested ? 'suggested' : ''}`} style={worst ? { borderLeftColor: SEVERITY_STYLE[worst.severity].color } : undefined}>
                 <div className="card-step">{idx + 1}</div>
                 <div className="card-body">
                   <div className="card-top">
                     <span className="cat">{CATEGORY_LABEL[product.category]}</span>
                     <BaseBadge base={product.baseType} />
                   </div>
-                  <div className="card-name">{product.name}</div>
-                  <div className="card-brand">
-                    {product.brand}
-                    {product.shopUrl && (
-                      <a className="shop-link" href={product.shopUrl} target="_blank" rel="noopener noreferrer sponsored">Shop</a>
-                    )}
-                  </div>
+                  {entry.suggested ? (
+                    <>
+                      <div className="card-name">{stepLabel(product.id) ?? CATEGORY_LABEL[product.category]}</div>
+                      <div className="card-brand">Suggested by your quiz</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="card-name">{product.name}</div>
+                      <div className="card-brand">
+                        {product.brand}
+                        {product.shopUrl && (
+                          <a className="shop-link" href={product.shopUrl} target="_blank" rel="noopener noreferrer sponsored">Shop</a>
+                        )}
+                      </div>
+                    </>
+                  )}
+                  {optionsFor(product.id).length > 0 && (
+                    <button
+                      className={entry.suggested ? 'btn btn-primary opt-open' : 'link-btn opt-open'}
+                      aria-expanded={openOptions === entry.key}
+                      onClick={() => setOpenOptions(openOptions === entry.key ? null : entry.key)}
+                    >
+                      {openOptions === entry.key ? 'Hide options' : entry.suggested ? 'Choose a product' : 'Other options'}
+                    </button>
+                  )}
+                  {openOptions === entry.key && (
+                    <OptionList
+                      options={stepOptions(items.map((i) => i.product), idx, slot, ctx)}
+                      currentId={entry.suggested ? undefined : product.id}
+                      whyFor={whyFor}
+                      onUse={(p) => {
+                        store.choose(slot, entry.key, p.id);
+                        setOpenOptions(null);
+                      }}
+                    />
+                  )}
                   {product.rawIngredients.length === 0 && <div className="card-note">No ingredient list: clashes not checked</div>}
                   {worst && !shownOnConnector && (
                     <button className="mini-badge" style={{ background: SEVERITY_STYLE[worst.severity].color }} onClick={() => setOpenConflict(worst)}>

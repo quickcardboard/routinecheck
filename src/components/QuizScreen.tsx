@@ -11,6 +11,11 @@ import {
   type RecommendedStep,
 } from '../lib/recommend/skinQuiz';
 import type { RoutineStore } from '../lib/store';
+import { optionsFor, type RealProduct } from '../data/realProducts';
+import type { AnalysisContext } from '../lib/engine/conflictEngine';
+import { MAX_OPTIONS, stepOptions, type StepOptions } from '../lib/recommend/options';
+import { whyForHair, whyForSkin } from '../lib/recommend/whyForYou';
+import { OptionList } from './OptionList';
 import { BaseBadge } from './ui';
 import { DropIcon, MoonIcon, SunIcon } from './icons';
 
@@ -84,11 +89,44 @@ function Stepper({
   );
 }
 
-function StepList({ steps }: { steps: RecommendedStep[] }) {
+/** Options for a quiz step, checked against the rest of that routine. */
+function optionsIn(ids: string[], productId: string, slot: Slot, ctx: AnalysisContext): StepOptions {
+  const i = ids.indexOf(productId);
+  // Steps outside the everyday list (an alternate night, a weekly mask) aren't checked against it.
+  if (i < 0) return { fit: optionsFor(productId).slice(0, MAX_OPTIONS), hidden: 0 };
+  return stepOptions(ids.map((id) => catalogById(id)!), i, slot, ctx);
+}
+
+/** The step's options, folded away until asked for. */
+function StepOptionsToggle({ options, whyFor }: { options: StepOptions; whyFor: (p: RealProduct) => string | undefined }) {
+  const [open, setOpen] = useState(false);
+  if (!options.fit.length) return null;
+  return (
+    <div className="rec-options">
+      <button className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? 'Hide options' : `Show ${options.fit.length} product option${options.fit.length > 1 ? 's' : ''}`}
+      </button>
+      {open && <OptionList options={options} whyFor={whyFor} />}
+    </div>
+  );
+}
+
+function StepList({
+  steps,
+  ids,
+  slot,
+  ctx,
+  whyFor,
+}: {
+  steps: RecommendedStep[];
+  ids: string[];
+  slot: Slot;
+  ctx: AnalysisContext;
+  whyFor: (p: RealProduct) => string | undefined;
+}) {
   return (
     <ol className="rec-list">
       {steps.map((s, n) => {
-        const p = catalogById(s.productId)!;
         return (
           <li key={n} className="rec">
             <div className="rec-n">{n + 1}</div>
@@ -97,7 +135,7 @@ function StepList({ steps }: { steps: RecommendedStep[] }) {
               <p className="rec-look">{s.lookFor}</p>
               {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
               {s.frequency && <p className="rec-freq">{s.frequency}</p>}
-              <ProductPick p={p} />
+              <StepOptionsToggle options={optionsIn(ids, s.productId, slot, ctx)} whyFor={whyFor} />
             </div>
           </li>
         );
@@ -124,6 +162,8 @@ export function QuizScreen({
 
   const skinRec = skin && recommendSkinRoutine(skin);
   const hairRec = hair && recommendHairRoutine(hair);
+  const skinIds = skinRec ? recommendationToRoutine(skinRec) : null;
+  const hairIds = hairRec ? hairRecommendationToRoutine(hairRec, (id) => catalogById(id)?.defaultStepOrder ?? 0) : [];
 
   return (
     <div className="screen">
@@ -150,15 +190,15 @@ export function QuizScreen({
             hasRoutine={store.hasOwnRoutine}
             onLoad={() => {
               const r = recommendationToRoutine(skinRec);
-              store.setRoutine('am', r.am);
-              store.setRoutine('pm', r.pm);
+              store.setRoutine('am', r.am, true);
+              store.setRoutine('pm', r.pm, true);
               goTo('am');
             }}
           />
           <h2 className="slot-h"><SunIcon /> Morning</h2>
-          <StepList steps={skinRec.am} />
+          <StepList steps={skinRec.am} ids={skinIds!.am} slot="am" ctx={{ skin: skin! }} whyFor={(p) => whyForSkin(p, skin!)} />
           <h2 className="slot-h"><MoonIcon /> Night</h2>
-          <StepList steps={skinRec.pm} />
+          <StepList steps={skinRec.pm} ids={skinIds!.pm} slot="pm" ctx={{ skin: skin!, am: skinIds!.am.map((id) => catalogById(id)!) }} whyFor={(p) => whyForSkin(p, skin!)} />
           {skinRec.notes.length > 0 && (
             <ul className="notes">
               {skinRec.notes.map((n) => <li key={n}>{n}</li>)}
@@ -186,7 +226,7 @@ export function QuizScreen({
             hasRoutine={store.hasOwnHairRoutine}
             what="wash-day routine"
             onLoad={() => {
-              store.setRoutine('wash', hairRecommendationToRoutine(hairRec, (id) => catalogById(id)?.defaultStepOrder ?? 0));
+              store.setRoutine('wash', hairIds, true);
               goTo('wash');
             }}
           />
@@ -200,7 +240,7 @@ export function QuizScreen({
                   <p className="rec-look">{s.lookFor}</p>
                   {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
                   <p className="rec-freq">{s.frequency}{!s.everyWash && ' · not in your everyday list'}</p>
-                  <ProductPick p={catalogById(s.productId)!} />
+                  <StepOptionsToggle options={optionsIn(hairIds, s.productId, 'wash', { profile: hair! })} whyFor={(p) => whyForHair(p, hair!)} />
                 </div>
               </li>
             ))}
@@ -215,7 +255,8 @@ export function QuizScreen({
       )}
       {(skinRec || hairRec) && (
         <p className="disclaimer">
-          Our picks are real products whose full ingredient lists pass every check in this app. Shop opens a store search.
+          Options are real products, ranked for your answers, and each one passes every check in this app with the rest of
+          your routine. Shop opens a store search.
           Formulas change and can differ by country, so check the label before you buy.
         </p>
       )}
@@ -244,22 +285,6 @@ function LoadButton({ hasRoutine, onLoad, what = 'routine' }: { hasRoutine: bool
         <button className="btn btn-ghost grow" onClick={() => setAsking(false)}>Keep mine</button>
         <button className="btn btn-primary grow" onClick={onLoad}>Replace</button>
       </div>
-    </div>
-  );
-}
-
-/** The product we recommend for a step, with where to buy it. */
-function ProductPick({ p }: { p: Product }) {
-  return (
-    <div className="rec-example">
-      <span className="rec-pick">
-        <span className="muted">Our pick:</span> <strong>{p.brand}</strong> {p.name}
-      </span>
-      {p.shopUrl && (
-        <a className="shop-link" href={p.shopUrl} target="_blank" rel="noopener noreferrer sponsored">
-          Shop
-        </a>
-      )}
     </div>
   );
 }
