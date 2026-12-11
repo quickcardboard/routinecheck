@@ -42,16 +42,16 @@ export function App() {
     setGuide(false);
   };
 
-  const takeHairQuiz = () => {
-    setQuizKind('hair');
+  const takeQuiz = (kind: 'skin' | 'hair') => {
+    setQuizKind(kind);
     setTab('quiz');
   };
 
   return (
     <div className="app">
       <header className="top">
-        <button className="guide-btn" onClick={() => setGuide(true)}>
-          How it works
+        <button className="guide-btn" onClick={() => setGuide(true)} aria-label="How it works" title="How it works">
+          ?
         </button>
         <h1 className="logo">
           Routine<em>Check</em>
@@ -61,10 +61,10 @@ export function App() {
 
       <main>
         {tab === 'routine' && (
-          <RoutineScreen key="skin" store={store} area="skin" slot={skinSlot} setSlot={setSkinSlot} onAddedElsewhere={setNotice} onTakeHairQuiz={takeHairQuiz} />
+          <RoutineScreen key="skin" store={store} area="skin" slot={skinSlot} setSlot={setSkinSlot} onAddedElsewhere={setNotice} onTakeQuiz={takeQuiz} />
         )}
         {tab === 'hair' && (
-          <RoutineScreen key="hair" store={store} area="hair" slot={hairSlot} setSlot={setHairSlot} onAddedElsewhere={setNotice} onTakeHairQuiz={takeHairQuiz} />
+          <RoutineScreen key="hair" store={store} area="hair" slot={hairSlot} setSlot={setHairSlot} onAddedElsewhere={setNotice} onTakeQuiz={takeQuiz} />
         )}
         {tab === 'quiz' && <QuizScreen store={store} kind={quizKind} setKind={setQuizKind} goTo={open} />}
       </main>

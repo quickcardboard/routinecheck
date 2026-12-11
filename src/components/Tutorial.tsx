@@ -112,7 +112,7 @@ const STEPS: Step[] = [
         Products stack in the order you apply them. A <b>solid green line</b> means they play nice. A <b>dashed colored line with a badge</b> means something’s off. Tap any badge for the why and the fix.
       </p>
     ),
-    tip: <>Fix chemical clashes first. Caution means “keep an eye on it.”</>,
+    tip: <>Your score appears once you’ve taken the quiz, so it fits your skin or hair. Fix chemical clashes first. Caution means “keep an eye on it.”</>,
   },
   {
     kicker: 'Step 5 · Fix it',
@@ -250,7 +250,7 @@ export function Tutorial({ onClose, onTryDemo }: { onClose: () => void; onTryDem
                 Open an example morning routine with a few classic mistakes baked in. It’s a practice copy, so your own routine stays untouched. Find the badges, read the fixes, then hit <b>Auto-fix order</b> and watch your score glow up.
               </p>
             </div>
-            <p className="tut-tip">Need this guide again? Tap <b>How it works</b> at the top anytime.</p>
+            <p className="tut-tip">Need this guide again? Tap the <b>?</b> at the top anytime.</p>
           </>
         ) : (
           <>

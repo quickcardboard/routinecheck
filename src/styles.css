@@ -316,7 +316,8 @@ label.btn { cursor: pointer; }
 .guide-btn {
   position: absolute; right: 0; top: calc(10px + env(safe-area-inset-top));
   border: 1px solid var(--blush-2); background: rgba(255,255,255,.8); color: var(--rose-deep);
-  font: inherit; font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 999px;
+  font: inherit; font-size: 17px; font-weight: 800; line-height: 1; width: 34px; height: 34px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%;
   box-shadow: 0 3px 10px rgba(217,102,138,.15);
 }
 .tut {
@@ -497,3 +498,5 @@ label.btn { cursor: pointer; }
   .slot-toggle button { padding: 10px 6px; font-size: 14px; gap: 4px; }
   .slot-toggle .count { margin-left: 0; min-width: 18px; padding: 0 5px; }
 }
+.results-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.empty-profile .btn { white-space: nowrap; flex: none; }

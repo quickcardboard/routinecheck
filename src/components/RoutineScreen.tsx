@@ -12,7 +12,9 @@ import {
   type Slot,
 } from '../lib/engine/types';
 import type { RoutineStore } from '../lib/store';
-import { HAIR_QUESTIONS } from '../lib/recommend/hairQuiz';
+import { HAIR_QUESTIONS, recommendHairRoutine } from '../lib/recommend/hairQuiz';
+import { recommendSkinRoutine, SKIN_QUESTIONS } from '../lib/recommend/skinQuiz';
+import { seedById } from '../data/seedProducts';
 import { AddSheet } from './AddSheet';
 import { ConflictSheet } from './ConflictSheet';
 import { ExportButton } from './ExportCard';
@@ -28,7 +30,7 @@ export function RoutineScreen({
   slot,
   setSlot,
   onAddedElsewhere,
-  onTakeHairQuiz,
+  onTakeQuiz,
 }: {
   store: RoutineStore;
   area: Area;
@@ -36,7 +38,7 @@ export function RoutineScreen({
   setSlot: (s: Slot) => void;
   /** A product was detected as the other kind (hair vs skin) and went to that tab. */
   onAddedElsewhere: (slot: Slot) => void;
-  onTakeHairQuiz: () => void;
+  onTakeQuiz: (kind: Area) => void;
 }) {
   const [adding, setAdding] = useState(false);
   const slots = area === 'hair' ? HAIR_SLOTS : SKIN_SLOTS;
@@ -46,11 +48,27 @@ export function RoutineScreen({
 
   const items = store.resolve(slot);
   const allHair = area === 'hair' ? HAIR_SLOTS.flatMap((s) => store.resolve(s).map((i) => i.product)) : undefined;
+  const am = slot === 'pm' ? store.resolve('am').map((i) => i.product) : undefined;
   const analysis = useMemo(
-    () => analyzeRoutine(items.map((i) => i.product), slot, items.map((i) => i.entry.key), { profile: store.hairProfile, allHair }),
+    () =>
+      analyzeRoutine(items.map((i) => i.product), slot, items.map((i) => i.entry.key), {
+        profile: store.hairProfile,
+        allHair,
+        skin: store.skinProfile,
+        am,
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, slot, store.hairProfile, allHair?.length],
+    [items, slot, store.hairProfile, store.skinProfile, allHair?.length, am?.map((p) => p.id).join()],
   );
+  /** What the quiz recommended, so missing-step suggestions fit this person. */
+  const preferred = useMemo(() => {
+    if (area === 'hair') return store.hairProfile ? recommendHairRoutine(store.hairProfile).steps.map((s) => s.productId) : [];
+    if (!store.skinProfile) return [];
+    const r = recommendSkinRoutine(store.skinProfile);
+    return [...(slot === 'pm' ? r.pm : r.am), ...r.am, ...r.pm].map((s) => s.productId);
+  }, [area, slot, store.hairProfile, store.skinProfile]);
+  /** The score is personal: it only shows once the quiz is done (examples always show one). */
+  const showScore = inDemo || !!(area === 'hair' ? store.hairProfile : store.skinProfile);
 
   /** Worst conflict between two adjacent cards (either direction). */
   const between = (a: string, b: string) =>
@@ -107,9 +125,9 @@ export function RoutineScreen({
         </div>
       )}
 
-      {area === 'hair' && <HairProfileCard store={store} onTakeQuiz={onTakeHairQuiz} />}
+      {!inDemo && <ProfileCard store={store} area={area} onTakeQuiz={() => onTakeQuiz(area)} />}
 
-      {items.length > 0 && (
+      {items.length > 0 && showScore && (
         <div className="score-row">
           <ScoreRing score={analysis.compatibilityScore} />
           <div className="score-text">
@@ -132,7 +150,7 @@ export function RoutineScreen({
               Auto-fix order
             </button>
           )}
-          <ExportButton store={store} area={area} />
+          {showScore && <ExportButton store={store} area={area} />}
           <button className="btn btn-ghost" onClick={() => store.clear(slot)}>
             Clear
           </button>
@@ -247,6 +265,12 @@ export function RoutineScreen({
           conflict={openConflict}
           items={items.map((i) => ({ key: i.entry.key, product: i.product }))}
           onSwap={(key, productId) => store.replace(slot, key, productId)}
+          preferred={preferred}
+          onAdd={(productId) => {
+            const p = seedById(productId);
+            if (p) store.addProduct(slot, p);
+            setOpenConflict(null);
+          }}
           onClose={() => setOpenConflict(null)}
         />
       )}
@@ -254,23 +278,37 @@ export function RoutineScreen({
   );
 }
 
-/** What the hair checks know about you (from the hair quiz). */
-function HairProfileCard({ store, onTakeQuiz }: { store: RoutineStore; onTakeQuiz: () => void }) {
-  const p = store.hairProfile;
-  const label = <K extends keyof typeof HAIR_QUESTIONS>(k: K, v: unknown) =>
-    (HAIR_QUESTIONS[k].options as readonly { value: unknown; label: string }[]).find((o) => o.value === v)?.label ?? String(v);
-  if (!p) {
+/** What the checks know about you (from the quiz). Without it there's no score yet. */
+function ProfileCard({ store, area, onTakeQuiz }: { store: RoutineStore; area: Area; onTakeQuiz: () => void }) {
+  type Q = Record<string, { options: readonly { value: unknown; label: string }[] }>;
+  const label = (qs: Q, k: string, v: unknown) => qs[k].options.find((o) => o.value === v)?.label ?? String(v);
+  const hair = store.hairProfile;
+  const skin = store.skinProfile;
+  const done = area === 'hair' ? hair : skin;
+  if (!done) {
+    const count = Object.keys(area === 'hair' ? HAIR_QUESTIONS : SKIN_QUESTIONS).length;
     return (
       <div className="hair-profile empty-profile">
         <div>
-          <strong>Make the checks fit your hair</strong>
-          <span>Take the 4-question hair quiz so we can flag what matters for your texture, scalp and color.</span>
+          <strong>Get your score</strong>
+          <span>
+            Take the {count}-question {area} quiz first, so the score fits your {area === 'hair' ? 'hair' : 'skin'}.
+            {' '}Clashes and order problems still show below.
+          </span>
         </div>
-        <button className="btn btn-primary" onClick={onTakeQuiz}>Hair quiz</button>
+        <button className="btn btn-primary" onClick={onTakeQuiz}>{area === 'hair' ? 'Hair quiz' : 'Skin quiz'}</button>
       </div>
     );
   }
-  const tags = [label('pattern', p.pattern), `${p.thickness} strands`, label('scalp', p.scalp).toLowerCase(), ...p.concerns.map((c) => label('concerns', c))];
+  const H = HAIR_QUESTIONS as unknown as Q;
+  const S = SKIN_QUESTIONS as unknown as Q;
+  const tags = hair && area === 'hair'
+    ? [label(H, 'pattern', hair.pattern), ...(hair.length ? [`${hair.length} length`] : []), `${hair.thickness} strands`,
+       label(H, 'scalp', hair.scalp).toLowerCase(), ...hair.concerns.map((c) => label(H, 'concerns', c))]
+    : skin
+      ? [`${skin.skinType} skin`, ...(skin.sensitive ? ['sensitive'] : []), ...skin.concerns.map((c) => label(S, 'concerns', c)),
+         ...(skin.wearsMakeup ? ['wears makeup'] : []), ...(skin.pregnant ? ['pregnancy-safe'] : [])]
+      : [];
   return (
     <div className="hair-profile">
       <div className="hair-tags">

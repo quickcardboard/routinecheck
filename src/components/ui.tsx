@@ -7,6 +7,7 @@ export const SEVERITY_STYLE: Record<ConflictSeverity, { color: string; tint: str
   pilling_warning: { color: '#e07a3f', tint: '#fdeadf', label: 'Pilling risk' },
   caution: { color: '#c9971a', tint: '#fbf1d6', label: 'Caution' },
   order_error: { color: '#8a6bd1', tint: '#eee8fb', label: 'Order' },
+  tip: { color: '#4f8a9e', tint: '#e2f0f4', label: 'Tip' },
 };
 
 export const BASE_STYLE: Record<BaseType, { label: string; bg: string; fg: string }> = {

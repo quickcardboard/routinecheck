@@ -1,4 +1,12 @@
+import type { SkinAnswers } from '../recommend/skinQuiz';
 import { analyzeHairRoutine, type HairContext } from './hair';
+
+export interface AnalysisContext extends HairContext {
+  /** Answers from the skin quiz, if taken. */
+  skin?: SkinAnswers;
+  /** The morning routine (the night check needs to know if sunscreen went on). */
+  am?: Product[];
+}
 import {
   areaOfSlot,
   CATEGORY_LABEL,
@@ -94,10 +102,13 @@ const PENALTY: Record<ConflictSeverity, number> = {
   pilling_warning: 12,
   caution: 10,
   order_error: 8,
+  tip: 3,
 };
 
 export function scoreConflicts(conflicts: ConflictResult[]): number {
-  const total = conflicts.reduce((s, c) => s + PENALTY[c.severity], 0);
+  // A step your skin or hair really needs, left out, costs a bit more than a caution:
+  // a routine that's missing it shouldn't read as "Glowing".
+  const total = conflicts.reduce((s, c) => s + PENALTY[c.severity] + (c.shortBadge === 'MISSING STEP' && c.severity === 'caution' ? 5 : 0), 0);
   return Math.max(0, 100 - total);
 }
 
@@ -106,6 +117,7 @@ export const SEVERITY_RANK: Record<ConflictSeverity, number> = {
   pilling_warning: 3,
   caution: 2,
   order_error: 1,
+  tip: 0,
 };
 
 // ---------------------------------------------------------------------------
@@ -150,10 +162,10 @@ export function analyzeRoutine(
   routine: Product[],
   slot: Slot,
   keys: string[] = routine.map((p) => p.id),
-  hair: HairContext = {},
+  ctx: AnalysisContext = {},
 ): RoutineAnalysis {
   if (areaOfSlot(slot) === 'hair') {
-    const conflicts = analyzeHairRoutine(routine, slot, keys, hair).sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
+    const conflicts = analyzeHairRoutine(routine, slot, keys, ctx).sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
     return { conflicts, compatibilityScore: scoreConflicts(conflicts) };
   }
   const conflicts: ConflictResult[] = [];
@@ -323,6 +335,47 @@ export function analyzeRoutine(
         ? 'Acids and retinoids make skin more sensitive to the sun — skipping SPF undoes their benefits.'
         : 'Daily sunscreen is the single most important step against sun damage and dark spots.',
       'Add a broad-spectrum SPF 30+ as your last skincare step.');
+    conflicts[conflicts.length - 1].addCategory = 'sunscreen';
+  }
+
+  // ---- Missing steps ----
+  const skin = ctx.skin;
+  const hasCat = (c: ProductCategory) => routine.some((p) => p.category === c);
+  const strong = routine.findIndex((p) => has(p, ['retinoid', 'aha', 'bha']));
+  if (slot === 'pm' && routine.length > 0 && !hasCat('cleanser')) {
+    const buildUp = !!skin?.wearsMakeup || !!ctx.am?.some((p) => p.category === 'sunscreen' || isMakeup(p.category));
+    add(0, undefined, buildUp ? 'caution' : 'tip', 'MISSING STEP', 'No cleanser at night',
+      buildUp
+        ? 'Sunscreen and makeup are made to stay put, so water alone won’t lift them. Left on overnight they can clog pores, and your night products can’t reach your skin through them.'
+        : 'Cleansing at night removes the day’s oil, sweat and grime so your night products work on clean skin.',
+      buildUp
+        ? 'Start your night routine with a cleanser. If you wear makeup or water-resistant SPF, an oil or balm first, then your regular cleanser.'
+        : 'Start your night routine with a gentle cleanser.');
+    conflicts[conflicts.length - 1].addCategory = 'cleanser';
+  }
+  if (routine.length > 0 && !hasCat('moisturizer')) {
+    const dryish = !!skin && (skin.skinType === 'dry' || skin.sensitive || skin.concerns.includes('dehydrated'));
+    if (strong !== -1 && slot === 'pm') {
+      add(strong, undefined, 'caution', 'MISSING STEP', 'Strong active with no moisturizer',
+        'Retinoids and exfoliating acids are drying. Without a moisturizer on top, peeling, tightness and stinging are much more likely.',
+        'Finish with a moisturizer (ceramides, glycerin) on the same night.');
+      conflicts[conflicts.length - 1].addCategory = 'moisturizer';
+    } else if (dryish && hasCat('cleanser')) {
+      add(routine.findIndex((p) => p.category === 'cleanser'), undefined, 'caution', 'MISSING STEP', 'No moisturizer for your skin',
+        'You told us your skin runs dry or sensitive. After cleansing, it loses water fast without a moisturizer to hold it in.',
+        'Add a barrier-friendly moisturizer after your serums (before sunscreen in the morning).');
+      conflicts[conflicts.length - 1].addCategory = 'moisturizer';
+    }
+  }
+
+  // ---- Personal checks (need the skin quiz) ----
+  if (skin?.pregnant) {
+    routine.forEach((p, i) => {
+      if (!p.activeGroups.includes('retinoid') && !p.activeGroups.includes('adapalene')) return;
+      add(i, undefined, 'danger', 'PREGNANCY', 'Retinoid while pregnant or breastfeeding',
+        'Doctors advise against retinoids (retinol, retinal, tretinoin, adapalene) during pregnancy and breastfeeding, as a precaution.',
+        'Pause it and check with your doctor or midwife. Azelaic acid is the usual pregnancy-friendly swap.');
+    });
   }
 
   conflicts.sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);

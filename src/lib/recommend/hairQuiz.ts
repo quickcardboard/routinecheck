@@ -5,11 +5,14 @@
 
 export type CurlPattern = 'straight' | 'wavy' | 'curly' | 'coily';
 export type Thickness = 'fine' | 'medium' | 'thick';
+export type HairLength = 'short' | 'medium' | 'long';
 export type Scalp = 'oily' | 'normal' | 'dry' | 'flaky';
 export type HairConcern = 'frizz' | 'damage' | 'color' | 'volume' | 'thinning' | 'heat';
 
 export interface HairAnswers {
   pattern: CurlPattern;
+  /** Optional only for profiles saved before this question existed. */
+  length?: HairLength;
   thickness: Thickness;
   scalp: Scalp;
   concerns: HairConcern[];
@@ -42,6 +45,14 @@ export const HAIR_QUESTIONS = {
       { value: 'coily', label: 'Coily (tight coils/zig-zags)' },
     ],
   },
+  length: {
+    q: 'How long is your hair?',
+    options: [
+      { value: 'short', label: 'Short (above the chin)' },
+      { value: 'medium', label: 'Medium (chin to shoulders)' },
+      { value: 'long', label: 'Long (past the shoulders)' },
+    ],
+  },
   thickness: {
     q: 'A single strand between your fingers feels…',
     options: [
@@ -54,7 +65,7 @@ export const HAIR_QUESTIONS = {
     q: 'A day after washing, your scalp is…',
     options: [
       { value: 'oily', label: 'Greasy at the roots' },
-      { value: 'normal', label: 'Fine' },
+      { value: 'normal', label: 'Comfortable, not greasy' },
       { value: 'dry', label: 'Tight or itchy' },
       { value: 'flaky', label: 'Flaky / dandruff' },
     ],
@@ -77,6 +88,7 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   const textured = a.pattern === 'curly' || a.pattern === 'coily';
   const steps: HairStep[] = [];
   const notes: string[] = [];
+  const shortFine = a.length === 'short' && a.thickness === 'fine' && !textured;
 
   // ---------- Wash frequency ----------
   const washFrequency =
@@ -125,11 +137,13 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
 
   // ---------- Conditioner ----------
   steps.push({
-    step: 'Conditioner',
+    step: shortFine ? 'Light conditioner (optional)' : 'Conditioner',
     productId: a.thickness === 'fine' && !textured ? 'light-conditioner' : 'rich-conditioner',
     everyWash: true,
     lookFor:
-      a.thickness === 'fine' && !textured
+      shortFine
+        ? 'Short, fine hair can skip it, but a little lightweight conditioner on the ends keeps them soft and tangle-free.'
+        : a.thickness === 'fine' && !textured
         ? 'Lightweight conditioner on mid-lengths to ends only.'
         : textured || a.thickness === 'thick'
           ? 'Rich, slippy conditioner (fatty alcohols like cetearyl alcohol, shea butter). Detangle with fingers or a wide-tooth comb while it’s in.'
@@ -198,7 +212,7 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
       frequency: 'Every time you heat-style',
     });
   }
-  if ((a.thickness !== 'fine' || has('damage')) && !(a.scalp === 'oily' && a.thickness === 'fine')) {
+  if ((a.thickness !== 'fine' || has('damage') || a.length === 'long') && !(a.scalp === 'oily' && a.thickness === 'fine') && !shortFine) {
     steps.push({
       step: 'Hair oil / serum (ends)',
       productId: 'argan-oil',
@@ -213,6 +227,7 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (has('thinning')) {
     notes.push('Noticeable thinning or shedding can have medical causes (hormones, iron, thyroid, stress). Please see a dermatologist — products alone can’t fix it.');
   }
+  if (a.length === 'long') notes.push('The ends of long hair are years old. Detangle from the bottom up, and trim every 3–4 months to stop splits travelling up.');
   if (textured) notes.push('Sleep on a satin/silk pillowcase or bonnet to reduce frizz and breakage.');
   if (has('color')) notes.push('Wash with lukewarm or cool water — hot water fades color faster.');
   if (a.scalp === 'flaky') notes.push('If flaking doesn’t improve after 4 weeks of anti-dandruff shampoo, check with a dermatologist.');

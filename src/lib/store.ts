@@ -3,6 +3,7 @@ import { SEED_PRODUCTS } from '../data/seedProducts';
 import { areaOfCategory, areaOfSlot, CATEGORY_ORDER, isHair, type Product, type Slot } from './engine/types';
 import { autoSortRoutine } from './engine/conflictEngine';
 import { guessHairCategory, guessHairCategoryFromName, type HairProfile } from './engine/hair';
+import type { SkinAnswers } from './recommend/skinQuiz';
 
 export interface RoutineEntry {
   key: string;
@@ -23,6 +24,7 @@ interface State {
   wash: RoutineEntry[];
   refresh: RoutineEntry[];
   hairProfile?: HairProfile;
+  skinProfile?: SkinAnswers;
   /** Set once hair products saved before the Hair tab existed were moved there. */
   hairMoved?: boolean;
   demo?: DemoState;
@@ -114,6 +116,8 @@ export function useRoutineStore() {
     hasOwnHairRoutine: state.wash.length + state.refresh.length > 0,
     hairProfile: state.hairProfile,
     setHairProfile: (hairProfile: HairProfile) => setState((s) => ({ ...s, hairProfile })),
+    skinProfile: state.skinProfile,
+    setSkinProfile: (skinProfile: SkinAnswers) => setState((s) => ({ ...s, skinProfile })),
     /** Open an example routine without touching the user's own. */
     startDemo: (presetId: string, slot: Slot, ids: string[]) =>
       setState((s) => ({ ...s, demo: { presetId, slot, entries: entries(ids) } })),

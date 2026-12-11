@@ -11,7 +11,7 @@ function summarize(store: RoutineStore, area: Area) {
   const slots = which.map((slot) => {
     const items = store.resolve(slot);
     const products = items.map((i) => i.product);
-    return { slot, products, analysis: analyzeRoutine(products, slot, undefined, { profile: store.hairProfile, allHair }) };
+    return { slot, products, analysis: analyzeRoutine(products, slot, undefined, { profile: store.hairProfile, allHair, skin: store.skinProfile, am: slot === 'pm' ? store.resolve('am').map((i) => i.product) : undefined }) };
   });
   const active = slots.filter((s) => s.products.length > 0);
   const score = active.length ? Math.round(active.reduce((s, x) => s + x.analysis.compatibilityScore, 0) / active.length) : 100;

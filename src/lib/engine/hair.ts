@@ -117,6 +117,22 @@ export const isClarifying = (p: Product) => p.category === 'shampoo' && (hasSulf
 export const hasAntiDandruff = (p: Product) => p.category === 'shampoo' && p.rawIngredients.some((i) => ANTI_DANDRUFF.has(i) && i !== 'salicylic acid');
 /** Drying alcohol near the top of the list (the first 4 ingredients). */
 export const highDryingAlcohol = (p: Product) => p.rawIngredients.slice(0, 4).some((i) => DRYING_ALCOHOLS.has(i));
+/** Shampoo with conditioner built in: says so, or pairs a silicone with a conditioning polymer. */
+export const isTwoInOne = (p: Product) =>
+  p.category === 'shampoo' &&
+  (/2[- ]?(in|en)[- ]?1|two[- ]in[- ]one|컨디셔닝 ?샴푸|リンスイン|コンディショニング ?シャンプー/i.test(`${p.brand} ${p.name}`) ||
+    (hasBuildupSilicone(p) && p.rawIngredients.some((i) => CATIONIC_POLYMERS.has(i))));
+
+/**
+ * How much this person needs conditioner after shampoo. Short, fine or oily,
+ * straight hair can do without; dry, long, textured or treated hair can't.
+ */
+export function conditionerNeed(p?: HairProfile): 'needed' | 'optional' | 'unknown' {
+  if (!p) return 'unknown';
+  const textured = p.pattern === 'curly' || p.pattern === 'coily';
+  const treated = p.concerns.some((c) => c === 'damage' || c === 'color' || c === 'heat' || c === 'frizz');
+  return textured || treated || p.thickness === 'thick' || p.length === 'long' || p.scalp === 'dry' ? 'needed' : 'optional';
+}
 
 // ---------------------------------------------------------------------------
 // Checks
@@ -200,6 +216,23 @@ export function analyzeHairRoutine(
     }
   }
 
+  // ---- Missing step: shampoo with nothing to condition after it ----
+  const shampooAt = routine.findIndex((x) => x.category === 'shampoo');
+  const conditions = routine.some((x) => x.category === 'conditioner' || x.category === 'hair_mask' || x.category === 'leave_in');
+  if (shampooAt !== -1 && !conditions && !routine.some(isTwoInOne)) {
+    const need = conditionerNeed(p);
+    add(shampooAt, undefined, need === 'needed' ? 'caution' : 'tip', 'MISSING STEP', 'Shampoo with no conditioner',
+      need === 'needed'
+        ? 'Shampoo lifts oil and dirt, and it also roughs up the outer layer of each strand. For your hair, skipping conditioner means more tangles, frizz and breakage over time.'
+        : need === 'optional'
+          ? 'Short, fine or oily hair can be fine without conditioner. If your ends feel dry or tangle, a light conditioner on the ends only will help without weighing hair down.'
+          : 'Shampoo roughs up the outer layer of each strand, and conditioner smooths it back down. Most hair tangles and breaks more without it. Take the hair quiz to see if yours needs it.',
+      need === 'optional'
+        ? 'Optional: a lightweight conditioner on the ends, rinsed with cool water.'
+        : 'Add a conditioner after shampoo, on mid-lengths to ends. Rinse after 1–3 minutes.');
+    out[out.length - 1].addCategory = 'conditioner';
+  }
+
   // ---- Dry shampoo on wash day ----
   routine.forEach((x, i) => {
     if (x.category === 'dry_shampoo') {
@@ -248,6 +281,7 @@ export function analyzeHairRoutine(
       add(0, undefined, 'caution', 'NO HEAT PROTECTANT', 'You heat-style without protection',
         'Blow-dryers, straighteners and curling irons can reach over 200°C / 400°F. Without a protectant, that heat cracks the hair’s outer layer and leads to split ends.',
         'Add a heat protectant after your leave-in, before you style with heat.');
+      out[out.length - 1].addCategory = 'heat_protectant';
     }
     if (p.scalp === 'flaky' && routine.some((x) => x.category === 'shampoo') && !all.some(hasAntiDandruff)) {
       add(routine.findIndex((x) => x.category === 'shampoo'), undefined, 'caution', 'FLAKES', 'No anti-dandruff shampoo',

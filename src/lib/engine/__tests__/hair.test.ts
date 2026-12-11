@@ -105,10 +105,11 @@ describe('hair quiz routines', () => {
   it('every answer combination loads a routine with no issues', () => {
     let n = 0;
     for (const pattern of values('pattern'))
+      for (const length of values('length'))
       for (const thickness of values('thickness'))
         for (const scalp of values('scalp'))
           for (const concerns of concernSets) {
-            const a = { pattern, thickness, scalp, concerns } as HairAnswers;
+            const a = { pattern, length, thickness, scalp, concerns } as HairAnswers;
             const ids = hairRecommendationToRoutine(recommendHairRoutine(a), order);
             expect(ids.length).toBeGreaterThanOrEqual(2);
             const products: Product[] = ids.map(seed);
@@ -116,11 +117,59 @@ describe('hair quiz routines', () => {
             expect(issues.map((c) => `${JSON.stringify(a)} ${c.shortBadge}`)).toEqual([]);
             n++;
           }
-    expect(n).toBeGreaterThan(400);
+    expect(n).toBeGreaterThan(1200);
   });
 
   it('every sample hair product is a hair category', () => {
     const hairIds = SEED_PRODUCTS.filter((p) => p.defaultStepOrder > 100).map((p) => p.id);
     expect(hairIds.length).toBeGreaterThanOrEqual(20);
+  });
+});
+
+describe('missing steps', () => {
+  const straightShortFine: HairAnswers = { pattern: 'straight', length: 'short', thickness: 'fine', scalp: 'oily', concerns: [] };
+  const curlyLong: HairAnswers = { pattern: 'curly', length: 'long', thickness: 'medium', scalp: 'normal', concerns: [] };
+  const sev = (ids: string[], profile?: HairAnswers) =>
+    analyzeRoutine(ids.map(seed), 'wash', undefined, { profile }).conflicts.find((c) => c.shortBadge === 'MISSING STEP')?.severity;
+
+  it('a shampoo-only routine is not a perfect score', () => {
+    expect(sev(['sf-shampoo'], curlyLong)).toBe('caution');
+    expect(sev(['sf-shampoo'], straightShortFine)).toBe('tip');
+    expect(sev(['sf-shampoo'])).toBe('tip');
+    expect(analyzeRoutine([seed('sf-shampoo')], 'wash', undefined, { profile: curlyLong }).compatibilityScore).toBeLessThan(100);
+  });
+
+  it('conditioner, a mask, a leave-in or a 2-in-1 counts', () => {
+    expect(sev(['sf-shampoo', 'light-conditioner'], curlyLong)).toBeUndefined();
+    expect(sev(['sf-shampoo', 'leave-in-spray'], curlyLong)).toBeUndefined();
+    const twoInOne = { ...seed('sf-shampoo'), id: 'x', name: '2-in-1 Shampoo + Conditioner' };
+    expect(analyzeRoutine([twoInOne], 'wash', undefined, { profile: curlyLong }).conflicts.map((c) => c.shortBadge)).not.toContain('MISSING STEP');
+  });
+
+  it('suggests a conditioner to add', () => {
+    const c = analyzeRoutine([seed('sf-shampoo')], 'wash', undefined, { profile: curlyLong }).conflicts[0];
+    expect(c.addCategory).toBe('conditioner');
+  });
+});
+
+describe('skin missing steps', () => {
+  const skin = { skinType: 'dry', sensitive: false, concerns: [], experience: 'some', wearsMakeup: true, minimal: false } as const;
+  const run = (ids: string[], slot: 'am' | 'pm', ctx = {}) =>
+    analyzeRoutine(ids.map(seed), slot, undefined, ctx).conflicts.map((c) => `${c.shortBadge}:${c.severity}`);
+
+  it('flags no cleanser at night, more strongly after sunscreen or makeup', () => {
+    expect(run(['barrier-cream'], 'pm')).toContain('MISSING STEP:tip');
+    expect(run(['barrier-cream'], 'pm', { skin: { ...skin, concerns: [] } })).toContain('MISSING STEP:caution');
+    expect(run(['barrier-cream'], 'pm', { am: [seed('mineral-spf')] })).toContain('MISSING STEP:caution');
+  });
+
+  it('flags a retinoid with no moisturizer, and dry skin with no moisturizer', () => {
+    expect(run(['gel-cleanser', 'retinol-serum'], 'pm')).toContain('MISSING STEP:caution');
+    expect(run(['gel-cleanser', 'mineral-spf'], 'am', { skin: { ...skin, concerns: [] } })).toContain('MISSING STEP:caution');
+    expect(run(['gel-cleanser', 'mineral-spf'], 'am', { skin: { ...skin, skinType: 'oily', concerns: [] } })).toEqual([]);
+  });
+
+  it('flags retinoids when pregnant', () => {
+    expect(run(['gel-cleanser', 'retinol-serum', 'barrier-cream'], 'pm', { skin: { ...skin, concerns: [], pregnant: true } })).toContain('PREGNANCY:danger');
   });
 });

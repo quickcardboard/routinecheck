@@ -20,6 +20,8 @@ export interface SkinAnswers {
   experience: Experience;
   wearsMakeup: boolean;
   minimal: boolean;
+  /** Pregnant, trying or breastfeeding. Optional only for answers saved before this question. */
+  pregnant?: boolean;
 }
 
 export interface RecommendedStep {
@@ -87,6 +89,13 @@ export const SKIN_QUESTIONS = {
     options: [
       { value: true, label: 'Keep it minimal' },
       { value: false, label: 'Full routine' },
+    ],
+  },
+  pregnant: {
+    q: 'Are you pregnant, trying to conceive or breastfeeding?',
+    options: [
+      { value: true, label: 'Yes' },
+      { value: false, label: 'No' },
     ],
   },
 } as const;
@@ -180,7 +189,12 @@ export function recommendSkinRoutine(a: SkinAnswers): SkinRecommendation {
   let alternate: RecommendedStep | null = null;
   const beginnerFreq = '2–3 nights a week to start; increase slowly.';
 
-  if (has('redness') || (a.sensitive && (has('acne') || has('dark_spots')))) {
+  if (a.pregnant && (has('aging') || has('acne') || has('pores') || has('redness') || has('dark_spots') || has('texture'))) {
+    // No retinoids or leave-on salicylic acid while pregnant or breastfeeding.
+    primary = step('azelaic-cream', 'Azelaic acid 10% — pregnancy-friendly for breakouts, redness, marks and texture.', {
+      frequency: a.sensitive ? 'Every other night to start.' : 'Nightly.',
+    });
+  } else if (has('redness') || (a.sensitive && (has('acne') || has('dark_spots')))) {
     primary = step('azelaic-cream', 'Azelaic acid 10% — calms redness, fades marks, gentle on breakouts.', {
       frequency: a.sensitive ? 'Every other night to start.' : 'Nightly.',
     });
@@ -229,6 +243,7 @@ export function recommendSkinRoutine(a: SkinAnswers): SkinRecommendation {
 
   if (alternate) notes.push('Your PM includes two exfoliating actives: use them on DIFFERENT nights (skin cycling), never together.');
   if (a.experience === 'beginner' && primary) notes.push('Start one new product at a time, 2 weeks apart, so you know what your skin reacts to.');
+  if (a.pregnant) notes.push('While pregnant or breastfeeding we leave out retinoids and leave-on salicylic acid. Check any new product with your doctor or midwife.');
   if (a.sensitive) notes.push('Patch-test new products on your jawline for 3 days before using them on your whole face.');
   notes.push('Sunscreen every morning — even when it’s cloudy — is what makes every other step pay off.');
 

@@ -42,17 +42,27 @@ export function ConflictSheet({
   conflict,
   items,
   onSwap,
+  onAdd,
+  preferred = [],
   onClose,
 }: {
   conflict: ConflictResult;
   items: Item[];
   onSwap: (key: string, productId: string) => void;
+  /** Add a sample product for a missing step. */
+  onAdd?: (productId: string) => void;
+  /** Products the quiz recommended for this person (offered first). */
+  preferred?: string[];
   onClose: () => void;
 }) {
   const s = SEVERITY_STYLE[conflict.severity];
   const a = items.find((i) => i.key === conflict.productAId);
   const b = conflict.productBId ? items.find((i) => i.key === conflict.productBId) : undefined;
-  const swaps = conflict.severity === 'order_error' ? [] : findSwaps(conflict, a, b);
+  const swaps = conflict.severity === 'order_error' || conflict.addCategory ? [] : findSwaps(conflict, a, b);
+  const rank = (id: string) => (preferred.includes(id) ? 0 : 1);
+  const adds = conflict.addCategory
+    ? SEED_PRODUCTS.filter((p) => p.category === conflict.addCategory).sort((x, y) => rank(x.id) - rank(y.id)).slice(0, 3)
+    : [];
   const swapTarget = b ?? a;
 
   return (
@@ -91,6 +101,22 @@ export function ConflictSheet({
                   <BaseBadge base={p.baseType} />
                 </span>
                 <span className="swap-cta">Swap in →</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {adds.length > 0 && onAdd && (
+        <>
+          <h3>Add one</h3>
+          <div className="swaps">
+            {adds.map((p) => (
+              <button key={p.id} className="swap" onClick={() => onAdd(p.id)}>
+                <span>
+                  <strong>{p.name}</strong>
+                  <BaseBadge base={p.baseType} />
+                </span>
+                <span className="swap-cta">Add →</span>
               </button>
             ))}
           </div>

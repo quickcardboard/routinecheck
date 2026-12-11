@@ -64,7 +64,8 @@ export interface Product {
   affiliateUrl?: string;
 }
 
-export type ConflictSeverity = 'danger' | 'caution' | 'pilling_warning' | 'order_error';
+/** `tip`: a missing step that only matters for some people (light penalty). */
+export type ConflictSeverity = 'danger' | 'caution' | 'pilling_warning' | 'order_error' | 'tip';
 
 export interface ConflictResult {
   id: string;
@@ -76,6 +77,8 @@ export interface ConflictResult {
   shortBadge: string;
   explanation: string;
   actionableFix: string;
+  /** For a missing step: the kind of product to add (the sheet offers samples). */
+  addCategory?: ProductCategory;
 }
 
 export interface RoutineAnalysis {

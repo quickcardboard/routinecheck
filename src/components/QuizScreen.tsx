@@ -119,8 +119,9 @@ export function QuizScreen({
   setKind: (k: Kind) => void;
   goTo: (slot: Slot) => void;
 }) {
-  const [skin, setSkin] = useState<SkinAnswers | null>(null);
-  const [hair, setHair] = useState<HairAnswers | null>(null);
+  // Opens on your last results; Retake starts over.
+  const [skin, setSkin] = useState<SkinAnswers | null>(store.skinProfile ?? null);
+  const [hair, setHair] = useState<HairAnswers | null>(store.hairProfile ?? null);
   const [run, setRun] = useState(0);
 
   const skinRec = skin && recommendSkinRoutine(skin);
@@ -134,11 +135,18 @@ export function QuizScreen({
       </div>
 
       {kind === 'skin' && !skinRec && (
-        <Stepper key={`s${run}`} kind="skin" questions={SKIN_QUESTIONS as unknown as Record<string, Question>} onDone={(a) => setSkin(a as unknown as SkinAnswers)} />
+        <Stepper key={`s${run}`} kind="skin" questions={SKIN_QUESTIONS as unknown as Record<string, Question>} onDone={(a) => {
+          // The answers also tune the checks (and unlock the score) on the Skin & Makeup tab.
+          setSkin(a as unknown as SkinAnswers);
+          store.setSkinProfile(a as unknown as SkinAnswers);
+        }} />
       )}
       {kind === 'skin' && skinRec && (
         <div className="results-page">
-          <h1 className="display">Your skin routine</h1>
+          <div className="results-head">
+            <h1 className="display">Your skin routine</h1>
+            <button className="link-btn" onClick={() => { setSkin(null); setRun(run + 1); }}>Retake</button>
+          </div>
           <p className="muted">Built for your answers and checked by our engine: no clashes, no pilling, correct order.</p>
           <LoadButton
             hasRoutine={store.hasOwnRoutine}
@@ -171,7 +179,10 @@ export function QuizScreen({
       )}
       {kind === 'hair' && hairRec && (
         <div className="results-page">
-          <h1 className="display">Your hair routine</h1>
+          <div className="results-head">
+            <h1 className="display">Your hair routine</h1>
+            <button className="link-btn" onClick={() => { setHair(null); setRun(run + 1); }}>Retake</button>
+          </div>
           <p className="muted">Built for your answers and checked by our engine: correct order, no build-up, no protein overload.</p>
           <LoadButton
             hasRoutine={store.hasOwnHairRoutine}

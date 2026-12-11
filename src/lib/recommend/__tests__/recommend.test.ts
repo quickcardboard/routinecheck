@@ -36,18 +36,29 @@ describe('skin questionnaire', () => {
         for (const concerns of concernSets())
           for (const experience of EXP)
             for (const wearsMakeup of [true, false])
-              for (const minimal of [true, false]) {
-                const answers: SkinAnswers = { skinType, sensitive, concerns, experience, wearsMakeup, minimal };
+              for (const minimal of [true, false])
+              for (const pregnant of [true, false]) {
+                const answers: SkinAnswers = { skinType, sensitive, concerns, experience, wearsMakeup, minimal, pregnant };
                 const { am, pm } = recommendationToRoutine(recommendSkinRoutine(answers));
+                const amProducts = am.map((id) => seedById(id)!);
                 for (const [slot, ids] of [['am', am], ['pm', pm]] as const) {
-                  const r = analyzeRoutine(ids.map((id) => seedById(id)!), slot);
+                  const r = analyzeRoutine(ids.map((id) => seedById(id)!), slot, undefined, { skin: answers, am: amProducts });
                   if (r.conflicts.length) {
                     throw new Error(`${JSON.stringify(answers)} ${slot}: ${r.conflicts.map((c) => c.title).join(', ')}`);
                   }
                   checked++;
                 }
               }
-    expect(checked).toBeGreaterThan(10000);
+    expect(checked).toBeGreaterThan(20000);
+  });
+
+  it('never recommends a retinoid or leave-on BHA when pregnant', () => {
+    for (const concerns of concernSets()) {
+      const rec = recommendSkinRoutine({ skinType: 'combination', sensitive: false, concerns, experience: 'experienced', wearsMakeup: false, minimal: false, pregnant: true });
+      const ids = [...rec.am, ...rec.pm].map((s) => s.productId);
+      expect(ids).not.toContain('retinol-serum');
+      expect(ids).not.toContain('bha-liquid');
+    }
   });
 
   it('always ends the AM skincare with sunscreen', () => {
