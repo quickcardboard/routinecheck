@@ -13,20 +13,14 @@ export function OptionList({
   currentId,
   whyFor,
   onUse,
-  ranked,
 }: {
   options: StepOptions;
   currentId?: string;
   whyFor: (p: RealProduct) => string | undefined;
   onUse?: (p: RealProduct) => void;
-  /** Ranked for this person's answers (else our default order). */
-  ranked?: boolean;
 }) {
   return (
     <div className="opt-wrap">
-      <p className="tiny muted opt-head">
-        {ranked ? 'Ranked for your answers and budget.' : 'Take the quiz to rank these for you.'} $ to $$$ is the brand’s usual price.
-      </p>
       <ol className="opt-list">
         {options.fit.map((p, n) => {
           const personal = whyFor(p);
@@ -63,12 +57,6 @@ export function OptionList({
           );
         })}
       </ol>
-      {options.hidden > 0 && (
-        <p className="tiny muted">
-          {options.hidden} more {options.hidden === 1 ? 'option doesn’t' : 'options don’t'} suit the rest of this routine, so we left{' '}
-          {options.hidden === 1 ? 'it' : 'them'} out.
-        </p>
-      )}
     </div>
   );
 }

@@ -249,7 +249,6 @@ export function RoutineScreen({
                   {openOptions === entry.key && (
                     <OptionList
                       options={stepOptions(items.map((i) => i.product), idx, slot, ctx, ranker)}
-                      ranked={!!ranker}
                       currentId={entry.suggested ? undefined : product.id}
                       whyFor={whyFor}
                       onUse={(p) => {

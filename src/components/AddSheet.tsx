@@ -174,12 +174,6 @@ function SearchTab({ store, area, onPick, onDraft }: { store: RoutineStore; area
         )}
         {terms.length > 0 && !index && <li className="muted pad">Loading products…</li>}
       </ul>
-      {obf.length > 0 && (
-        <p className="tiny muted credit">
-          Product data from <a href="https://world.openbeautyfacts.org" target="_blank" rel="noopener noreferrer">Open Beauty Facts</a>, available under the{' '}
-          <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>.
-        </p>
-      )}
     </div>
   );
 }

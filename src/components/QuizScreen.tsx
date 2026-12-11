@@ -106,7 +106,7 @@ function StepOptionsToggle({ options, ranker }: { options: StepOptions; ranker: 
       <button className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? 'Hide options' : `Show ${options.fit.length} product option${options.fit.length > 1 ? 's' : ''}`}
       </button>
-      {open && <OptionList options={options} whyFor={(p: RealProduct) => lineFor(ranker, p)} ranked />}
+      {open && <OptionList options={options} whyFor={(p: RealProduct) => lineFor(ranker, p)} />}
     </div>
   );
 }
@@ -271,15 +271,8 @@ export function QuizScreen({
           <button className="btn btn-ghost block" onClick={() => { setHair(null); setRun(run + 1); }}>Retake quiz</button>
         </div>
       )}
-      {(skinRec || hairRec) && (
-        <p className="disclaimer">
-          Options are real products, ranked for your answers, and each one passes every check in this app with the rest of
-          your routine. The store button opens a search at Sephora, YesStyle or Amazon.ca.
-          Formulas change and can differ by country, so check the label before you buy.
-        </p>
-      )}
       <p className="disclaimer">
-        General guidance, not medical advice. For persistent skin or scalp issues, see a dermatologist.{' '}
+        Not medical advice.{' '}
         <button className="link-btn inline" onClick={onAbout}>About and disclaimers</button>
       </p>
     </div>
