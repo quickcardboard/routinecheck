@@ -116,6 +116,30 @@ interface Box {
   w: number; // along the text direction
   h: number;
   angle: number; // radians
+  /**
+   * A line printed on a bottle bends. Its centre, across the box from its
+   * middle: v = a·u² + b·u + c (u along the text, v across, source pixels).
+   */
+  curve?: { a: number; b: number; c: number };
+}
+
+/** Least-squares fit v = a·u² + b·u + c. */
+function fitQuadratic(us: number[], vs: number[]): { a: number; b: number; c: number } | null {
+  let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, t0 = 0, t1 = 0, t2 = 0;
+  for (let i = 0; i < us.length; i++) {
+    const u = us[i];
+    const v = vs[i];
+    const u2 = u * u;
+    s0++; s1 += u; s2 += u2; s3 += u2 * u; s4 += u2 * u2;
+    t0 += v; t1 += u * v; t2 += u2 * v;
+  }
+  // Solve [s4 s3 s2; s3 s2 s1; s2 s1 s0]·[a b c] = [t2 t1 t0] (Cramer's rule).
+  const det = s4 * (s2 * s0 - s1 * s1) - s3 * (s3 * s0 - s1 * s2) + s2 * (s3 * s1 - s2 * s2);
+  if (Math.abs(det) < 1e-9) return null;
+  const a = (t2 * (s2 * s0 - s1 * s1) - s3 * (t1 * s0 - s1 * t0) + s2 * (t1 * s1 - s2 * t0)) / det;
+  const b = (s4 * (t1 * s0 - t0 * s1) - t2 * (s3 * s0 - s1 * s2) + s2 * (s3 * t0 - t1 * s2)) / det;
+  const c = (s4 * (s2 * t0 - s1 * t1) - s3 * (s3 * t0 - s1 * t2) + t2 * (s3 * s1 - s2 * s2)) / det;
+  return { a, b, c };
 }
 
 /** Text detection: probability map → one rotated box per text line. */
@@ -197,20 +221,51 @@ async function detect(e: Engine, src: HTMLCanvasElement, limit: number): Promise
     let bw = u1 - u0 + 1;
     let bh = v1 - v0 + 1;
     if (Math.min(bw, bh) < 3) continue;
+    // Centre line: mean v per slice of u, then a quadratic through the slices.
+    let curve: Box['curve'];
+    const t0Thick = Math.min(bh, pix.length / bw);
+    if (bw > 6 * t0Thick && bh > 1.4 * t0Thick) {
+      const slices = Math.max(4, Math.min(40, Math.round(bw / t0Thick)));
+      const sumV = new Float64Array(slices);
+      const cnt = new Float64Array(slices);
+      for (const p of pix) {
+        const dx = (p % W) - mx;
+        const dy = Math.floor(p / W) - my;
+        const u = dx * cos + dy * sin;
+        const v = -dx * sin + dy * cos;
+        const k = Math.min(slices - 1, Math.floor(((u - u0) / bw) * slices));
+        sumV[k] += v;
+        cnt[k]++;
+      }
+      const us: number[] = [];
+      const vs: number[] = [];
+      const uc = (u0 + u1) / 2;
+      const vc = (v0 + v1) / 2;
+      for (let k = 0; k < slices; k++) {
+        if (!cnt[k]) continue;
+        us.push(u0 + ((k + 0.5) / slices) * bw - uc);
+        vs.push(sumV[k] / cnt[k] - vc);
+      }
+      const f = us.length >= 4 ? fitQuadratic(us, vs) : null;
+      // Worth following only if the line really bends within its box.
+      if (f && Math.abs(f.a) * (bw / 2) ** 2 > 0.35 * t0Thick) curve = { a: f.a / kx, b: f.b, c: f.c * kx };
+    }
     // "Unclip": the detector marks a shrunken core of each line; grow it back.
     // The growth comes from the core's true thickness (pixels / length), so a
     // slightly curved line doesn't inflate it; the bend is added once on top.
     // Use the true stroke thickness (pixels / length) when the box is much
     // taller than that: a tilted or curved long line, whose box would otherwise
     // swallow the neighbouring lines. Plain boxes read Japanese text best.
-    const t0 = Math.min(bh, pix.length / bw);
-    const thick = bh > 1.7 * t0 ? 1.25 * t0 : bh;
+    const t0 = t0Thick;
+    // A curved line's box is tall only because of the bend: use the stroke.
+    const thick = curve || bh > 1.7 * t0 ? 1.25 * t0 : bh;
     const d = (bw * thick * 1.6) / (2 * (bw + thick));
+    if (curve) bh = thick; // the curve carries the bend; the box is one line high
     bw += 2 * d;
     bh += 2 * d;
     const ucx = mx + ((u0 + u1) / 2) * cos - ((v0 + v1) / 2) * sin;
     const ucy = my + ((u0 + u1) / 2) * sin + ((v0 + v1) / 2) * cos;
-    boxes.push({ cx: ucx * kx, cy: ucy * ky, w: bw * kx, h: bh * ky, angle });
+    boxes.push({ cx: ucx * kx, cy: ucy * ky, w: bw * kx, h: bh * ky, angle, curve });
   }
   return boxes;
 }
@@ -276,10 +331,37 @@ async function recognize(e: Engine, src: HTMLCanvasElement, b: Box): Promise<{ t
   c.height = H;
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   ctx.imageSmoothingQuality = 'high';
-  ctx.scale(W / w, H / h);
-  ctx.translate(w / 2, h / 2);
-  ctx.rotate(-angle);
-  ctx.drawImage(src, -b.cx, -b.cy);
+  if (b.curve && angle === b.angle) {
+    // Follow the bend: each thin strip of the output is cut from the photo
+    // along the line's centre, turned to the line's local slope.
+    const { a, b: lin, c } = b.curve;
+    const strip = 12;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    for (let x0 = 0; x0 < W; x0 += strip) {
+      const x1 = Math.min(W, x0 + strip);
+      const u = ((x0 + x1) / 2 / W - 0.5) * w; // along the box, from its middle
+      const v = a * u * u + lin * u + c;
+      const slope = Math.atan(2 * a * u + lin);
+      const px = b.cx + u * cos - v * sin;
+      const py = b.cy + u * sin + v * cos;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0, 0, x1 - x0 + 0.5, H);
+      ctx.clip();
+      ctx.translate((x0 + x1) / 2, H / 2);
+      ctx.scale(W / w, H / h);
+      ctx.rotate(-(angle + slope));
+      const r = (x1 - x0) * (w / W) + h * 2; // enough source around the strip
+      ctx.drawImage(src, px - r, py - r, 2 * r, 2 * r, -r, -r, 2 * r, 2 * r);
+      ctx.restore();
+    }
+  } else {
+    ctx.scale(W / w, H / h);
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(-angle);
+    ctx.drawImage(src, -b.cx, -b.cy);
+  }
   const input = tensorFrom(e.ort, ctx.getImageData(0, 0, W, H), [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]);
   const out = await e.rec.run({ [e.rec.inputNames[0]]: input });
   const t = out[e.rec.outputNames[0]];
@@ -329,6 +411,14 @@ function towards(a: number, base: number): number {
   return a;
 }
 
+/** The box read along `base`. Turning it half round flips its curve too. */
+function oriented(b: Box, base: number): Box {
+  const angle = towards(b.angle, base);
+  const turns = Math.round((angle - b.angle) / Math.PI);
+  const curve = b.curve && turns % 2 ? { a: -b.curve.a, b: b.curve.b, c: -b.curve.c } : b.curve;
+  return { ...b, angle, curve };
+}
+
 /**
  * Which way the text runs: 0 (normal), π (upside down), or ±π/2 (a list
  * printed along a tall bottle, photographed upright). A line's angle alone
@@ -355,7 +445,7 @@ async function readingDirection(e: Engine, src: HTMLCanvasElement, boxes: Box[])
     let sc = 0;
     let conf = 0;
     for (const b of sample) {
-      const r = await recognize(e, src, { ...b, angle: towards(b.angle, base) });
+      const r = await recognize(e, src, oriented(b, base));
       sc += r.conf * Math.min(r.text.length, 40);
       conf += r.conf / sample.length;
     }
@@ -392,11 +482,11 @@ export async function paddleRead(source: Source, crop?: Crop, isCancelled?: () =
   const t1 = performance.now();
   const base = await readingDirection(e, src, boxes);
   paddleStats.direction = Math.round((base * 180) / Math.PI);
-  for (const b of boxes) b.angle = towards(b.angle, base);
+  for (let i = 0; i < boxes.length; i++) boxes[i] = oriented(boxes[i], base);
   for (const b of boxes) {
     if (isCancelled?.()) break;
     const { text, conf } = await recognize(e, src, b);
-    if (text.trim() && conf > 0.5) read.push({ b, text });
+      if (text.trim() && conf > 0.5) read.push({ b, text });
   }
   // Median text-line height in the photo's own pixels (tiny text can't be read well).
   const hs = read.map((r) => r.b.h).sort((a, z) => a - z);

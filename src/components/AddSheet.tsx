@@ -24,6 +24,16 @@ type Draft = ScanDraft;
 
 const EMPTY_DRAFT: Draft = { name: '', brand: '', ingredientsText: '', source: 'paste' };
 
+const SKIN_DEFAULTS: ProductCategory[] = ['serum_water', 'serum_oil_anhydrous', 'moisturizer', 'toner_essence'];
+/** Ingredient-based guesses a label-text hint may replace. */
+const WEAK_GUESSES: Record<string, ProductCategory[]> = {
+  cleanser: SKIN_DEFAULTS,
+  hair_styler: [...SKIN_DEFAULTS, 'conditioner', 'leave_in'],
+  heat_protectant: [...SKIN_DEFAULTS, 'conditioner', 'leave_in', 'hair_styler', 'hair_oil_serum'],
+  leave_in: [...SKIN_DEFAULTS, 'conditioner'],
+  dry_shampoo: [...SKIN_DEFAULTS, 'hairspray', 'hair_styler'],
+};
+
 /** Which script an ingredient text is written in (for the "translated" note). */
 function detectScript(t: string): 'Korean' | 'Japanese' | undefined {
   if (/\p{Script=Hangul}/u.test(t)) return 'Korean';
@@ -227,7 +237,12 @@ function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; 
   const [category, setCategory] = useState<ProductCategory | null>(null);
   // The name wins for makeup (a lipstick and a mascara can share ingredients).
   const guessed = c.guessedCategory;
-  const cat = category ?? guessCategoryFromName(`${brand} ${name}`) ?? (area === 'skin' ? guessSkinCategoryFromName(name) : undefined) ?? (area === 'hair' ? HAIR_EQUIVALENT[guessed] ?? guessed : guessed);
+  // The rest of the label ("démaquillant", "scrunch into hair") settles what the
+  // ingredients alone leave open; it never overrides a clear read such as a shampoo.
+  const hint = draft.labelHint;
+  const weak = WEAK_GUESSES[hint ?? ''] ?? [];
+  const fromLabel = hint && weak.includes(guessed) ? hint : undefined;
+  const cat = category ?? guessCategoryFromName(`${brand} ${name}`) ?? (area === 'skin' ? guessSkinCategoryFromName(name) : undefined) ?? fromLabel ?? (area === 'hair' ? HAIR_EQUIVALENT[guessed] ?? guessed : guessed);
   const untranslated = ings.filter(hasCjk);
   // Small bottles often have no list: they can still go in, checked for order and missing steps only.
   const noList = ings.length === 0;

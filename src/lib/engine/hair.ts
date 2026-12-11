@@ -65,6 +65,8 @@ const PROPELLANTS = new Set(['butane', 'isobutane', 'propane', 'hydrofluorocarbo
 const HOLD_POLYMERS = new Set([
   'octylacrylamide/acrylates/butylaminoethyl methacrylate copolymer', 'vp/va copolymer', 'pvp', 'aminomethyl propanol',
   'polyquaternium-4', 'polyquaternium-11', 'polyquaternium-28', 'polyquaternium-69', 'vinyl caprolactam/vp/dimethylaminoethyl methacrylate copolymer',
+  'polyquaternium-46', 'polyquaternium-16', 'polyquaternium-55', 'pvp/dmapa acrylates copolymer', 'vp/dmapa acrylates copolymer', 'vp/methacrylamide/vinyl imidazole copolymer',
+  'acrylates/hydroxyesters acrylates copolymer', 'vp/vinyl caprolactam/dmapa acrylates copolymer',
 ]);
 const STARCHES = new Set(['oryza sativa starch', 'aluminum starch octenylsuccinate', 'zea mays starch', 'tapioca starch', 'kaolin']);
 
@@ -78,9 +80,15 @@ export function guessHairCategory(ings: string[]): ProductCategory | undefined {
   const any = (set: Set<string>, list = ings) => list.some((i) => set.has(i));
   if (any(PROPELLANTS) && any(STARCHES)) return 'dry_shampoo';
   if (ings[0] && DRYING_ALCOHOLS.has(ings[0]) && (any(PROPELLANTS) || ings.includes('aminomethyl propanol') || ings.includes('octylacrylamide/acrylates/butylaminoethyl methacrylate copolymer'))) return 'hairspray';
-  if (any(PROPELLANTS) && any(HOLD_POLYMERS)) return 'hair_styler'; // mousse
+  // Mousse: a propellant with a hold polymer or a hair conditioning agent.
+  if (any(PROPELLANTS) && (any(HOLD_POLYMERS) || any(HAIR_QUATS))) return 'hair_styler';
   const surfactantTop = top(4).some((i) => SULFATES.has(i) || i === 'cocamidopropyl betaine' || i === 'sodium cocoyl isethionate' || i.endsWith('glucoside') || i.endsWith('sulfosuccinate') || i.endsWith('sarcosinate') || i.endsWith('olefin sulfonate'));
   if (surfactantTop && any(SHAMPOO_HINTS)) return 'shampoo';
+  // Gels and styling creams: a hold polymer high up, thickened or with a hair
+  // conditioning polymer. (Makeup setting sprays use the same film formers,
+  // but thin and with alcohol near the top.)
+  const thickened = ings.some((i) => /^(carbomer|hydroxyethylcellulose|hydroxypropyl ?cellulose|cellulose gum|xanthan gum|sclerotium gum|acrylates\/c10-30 alkyl acrylate crosspolymer)$/.test(i) || /^(poly)?quaternium-\d+$/.test(i));
+  if (any(HOLD_POLYMERS, top(5)) && thickened && !top(3).some((i) => DRYING_ALCOHOLS.has(i)) && !any(HAIR_QUATS, top(3))) return 'hair_styler';
   if (any(HAIR_QUATS, top(8))) return 'conditioner';
   return undefined;
 }

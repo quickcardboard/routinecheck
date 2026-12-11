@@ -45,6 +45,9 @@ const KNOWN_SET = new Set<string>([
 ]);
 const KNOWN_NAMES = [...KNOWN_SET];
 
+/** In the dictionary itself, not just shaped like a polymer or silicone name. */
+const isListedIngredient = (name: string) => KNOWN_SET.has(name) || name in ALIASES;
+
 /** True if a normalized name is a recognized INCI name (dictionary hit). */
 export const isKnownIngredient = (name: string) =>
   KNOWN_SET.has(name) ||
@@ -227,6 +230,8 @@ export function normalizeIngredient(raw: string, fuzzy = false): string {
     s = s.replace(/(?<=[a-z])0(?=[a-z])/g, 'o').replace(/(?<=[a-z])1(?=[a-z])/g, 'l');
   }
   if (fuzzy) s = repairEdgeLetters(s);
+  // "Water (Aqua) (Eau)" with the spaces and brackets lost.
+  if (/^(water|aqua|eau){2,3}$/.test(s.replace(/[^a-z]/g, ''))) s = 'water';
   // "Aqua (Waten", "Water (Aqna)": a misread second name for water.
   if (fuzzy && /^(aqua|water|eau) [a-z]{3,5}$/.test(s) && /^(w.?ter|wa.?er|wat.?r|wate.?|a.?ua|aq.?a|eau)$/.test(s.split(' ')[1])) s = 'water';
   s = ALIASES[s] ?? CJK_INCI[s] ?? s; // CJK_INCI also holds Japanese Latin abbreviations: "bg", "edta-2na"
@@ -328,7 +333,7 @@ const APPROX_KEYS: [string, string][] = CJK_KEYS.filter((k) => k.length >= 3 && 
 
 /** Where the ingredient list ends on a package: warnings, directions, address… */
 const STOP_MARKERS =
-  /\b(may contain|peut contenir|warnings?|directions|how to use|other information|questions\b|distributed by|dist\.? by|manufactured (by|for)|mfd\.? (by|for)|made in|product of|keep out of reach|for external use|caution|net wt|net\.? wt|best before|exp(iry|iration)?\b|lot\b|batch\b|www\.|https?:|f[.\s]*[il1]?[.\s]*l[.\s]*#|#\s*t?\d{5,}|where facilities|do not (fill|rinse|refill)|imp\.? by)|\+\/-|\[\+\/-\]|사용시의?주의사항|주의사항|사용방법|사용법|제조업자|제조판매업자|책임판매업자|제조번호|사용기한|내용량|원산지|제조국|고객상담|使用上の注意|ご使用上の注意|ご注意|使用方法|使い方|製造販売元|発売元|販売元|内容量|原産国|お問い?合わ?せ|株式会社|〒/i;
+  /\b(may contain|peut contenir|warnings?|directions|how to use|other information|questions\b|distributed by|dist\.? by|manufactured (by|for)|mfd\.? (by|for)|made in|product of|keep out of reach|for external use|caution|net wt|net\.? wt|best before|exp(iry|iration)?\b|lot\b|batch\b|www\.|https?:|f[.\s]*[il1]?[.\s]*l[.\s]*#|#\s*t?\d{5,}|where facilities|do not (fill|rinse|refill)|imp\.? by|\bref\s*[:.]|\S+\s+cosm[ée]tics?\b|\bs\.\s?[al]\.(?=[\s,]|$)|\bgmbh\b|\bltd\b|\bllc\b|\bs\.p\.a\b|warn[a-z]{0,4}\s*:|(in)?flammable|contents? under|fait aux?\b|mat[ée]riaux|imported materials|distr\.|\(distr)|\+\/-|\[\+\/-\]|사용시의?주의사항|주의사항|사용방법|사용법|제조업자|제조판매업자|책임판매업자|제조번호|사용기한|내용량|원산지|제조국|고객상담|使用上の注意|ご使用上の注意|ご注意|使用方法|使い方|製造販売元|発売元|販売元|内容量|原産国|お問い?合わ?せ|株式会社|〒/i;
 
 /** Lines like "Avobenzone 3% ....... Sunscreen" in a US Drug Facts panel. */
 function extractDrugFactsActives(section: string, fuzzy: boolean): string[] {
@@ -478,8 +483,17 @@ function repairMissingCommas(seg: string, fuzzy: boolean): string[] {
  */
 export function mergeIngredientLists(base: string[], next: string[]): string[] {
   const out = [...base];
+  const canon = (x: string) => (x === 'parfum' ? 'fragrance' : x);
   next.forEach((item, idx) => {
-    if (out.includes(item) || !isKnownIngredient(item)) return;
+    if (out.some((o) => canon(o) === canon(item)) || !isKnownIngredient(item)) return;
+    // The other read garbled this same name ("capryiylgycol"): use the clean one.
+    const sq = squash(item);
+    const maxD = Math.max(2, Math.floor(sq.length * 0.25));
+    const garbled = out.findIndex((o) => !isKnownIngredient(o) && !hasCjk(o) && Math.abs(squash(o).length - sq.length) <= maxD && levenshtein(squash(o), sq, maxD) <= maxD);
+    if (garbled !== -1) {
+      out[garbled] = item;
+      return;
+    }
     let anchor = -1;
     for (let j = idx - 1; j >= 0; j--) {
       const at = out.indexOf(next[j]);
@@ -598,11 +612,13 @@ function rescueKnown(text: string): string[] {
       if (used.slice(i, i + n).some(Boolean)) continue;
       const phrase = words.slice(i, i + n).join(' ').replace(/^[^a-z0-9(]+|[^a-z0-9)]+$/g, '');
       if (phrase.length < 5) continue;
+      // Several words: a real dictionary name. One word: name patterns are fine.
+      const ok = (x: string) => (n > 1 ? isListedIngredient(x) : isKnownIngredient(x));
       const exact = normalizeIngredient(phrase, false);
-      let name = isKnownIngredient(exact) ? exact : '';
+      let name = ok(exact) ? exact : '';
       if (!name && phrase.length >= 10) {
         const f = normalizeIngredient(phrase, true);
-        if (isKnownIngredient(f)) name = f;
+        if (ok(f)) name = f;
       }
       if (!name) continue;
       if (isNegation(words[i - 1] ?? '') || /^-?free\b|^frei\b/.test(words[i + n] ?? '') || /-free$/.test(words[i + n - 1])) continue;
@@ -635,20 +651,27 @@ function listFromBody(body: string, actives: string[], fuzzy: boolean): string[]
     if (!cleaned) continue;
     const whole = isOverlong(cleaned) ? '' : normalizeIngredient(cleaned, fuzzy);
     // A run where OCR lost the commas: keep the known names inside it.
-    if (fuzzy && !hasCjk(cleaned) && (!whole || (!isKnownIngredient(whole) && cleaned.split(' ').length >= 3))) {
+    const nWords = cleaned.split(' ').length;
+    if (fuzzy && !hasCjk(cleaned) && (!whole || (!isListedIngredient(whole) && nWords >= 2))) {
       const found = rescueKnown(cleaned);
-      if (found.length) {
+      // A long garbled run: keep whatever real names are in it. A short one
+      // that is only shaped like a name: only if the rescue explains it.
+      const enough = !whole || (!isKnownIngredient(whole) && nWords >= 3) || found.join(' ').split(' ').length >= nWords * 0.6;
+      if (found.length && enough) {
         for (const n of found) if (!seen.has(n)) (seen.add(n), out.push(n));
         continue;
       }
     }
     if (!whole) continue;
     const name = whole;
+    if (seen.has(name === 'parfum' ? 'fragrance' : name === 'fragrance' ? 'parfum' : '')) continue; // "Fragrance (Parfum)" read as two
     if (!name || seen.has(name) || !(/[a-z]{2}/.test(name) || (hasCjk(name) && name.length >= 2))) continue;
     // Package text that slipped past the stop markers ("m usa", "co. ltd").
     if (!isKnownIngredient(name) && PACKAGE_WORDS.test(name)) continue;
     // Warnings and directions that ran on after the list.
     if (!isKnownIngredient(name) && name.includes(' ') && WARNING_WORDS.test(name)) continue;
+    // Korean letters glued to Latin junk ("에fngoasecodecada102"): a misread, not a name.
+    if (!isKnownIngredient(name) && /[\uac00-\ud7a3]/.test(name) && /[a-z]{4,}/.test(name)) continue;
     // Barcodes and batch numbers read below the list.
     if (!isKnownIngredient(name) && /\d{8,}/.test(name.replace(/\s/g, ''))) continue;
     seen.add(name);
@@ -732,6 +755,8 @@ export function guessCategory(ings: string[], base: BaseType): ProductCategory {
   const hasOrganicFilter = ings.slice(0, 12).some((i) => ORGANIC_UV_FILTERS.has(i));
   const hasMineralHigh = ings.slice(0, 5).some((i) => i === 'zinc oxide' || i === 'titanium dioxide');
   if (hasOrganicFilter || hasMineralHigh) return 'sunscreen';
+  // Two-phase makeup remover: water plus a volatile oil or silicone, nothing to emulsify them.
+  if (ings[0] === 'water' && ings.slice(1, 3).some((i) => VOLATILE_SOLVENTS.has(i)) && creamScore(ings) < 2) return 'cleanser';
   if (base === 'oil' || base === 'anhydrous') return 'serum_oil_anhydrous';
   if (creamScore(ings) >= 3) return 'moisturizer';
   return 'serum_water';
@@ -764,6 +789,23 @@ const SKIN_NAME_RULES: [ProductCategory, RegExp][] = [
 ];
 
 const MAKEUP_FIRST = new Set<ProductCategory>(['eye_makeup', 'lip_makeup', 'blush_bronzer', 'foundation_concealer', 'setting_spray']);
+
+const VOLATILE_SOLVENTS = new Set(['isohexadecane', 'isododecane', 'cyclomethicone', 'cyclopentasiloxane', 'cyclohexasiloxane', 'dimethicone 0.65 cst', 'disiloxane', 'trisiloxane', 'c9-12 alkane', 'c13-15 alkane']);
+
+/**
+ * Product type from the rest of the label (directions, claims), read with the
+ * ingredient list. Only specific phrases: labels are full of generic words.
+ */
+export function guessCategoryFromLabelText(text: string): ProductCategory | undefined {
+  const t = text.toLowerCase();
+  if (/d[ée]maquill|desmaquill|maquillaje|make-?up remover|struccant|abschmink|removes? (waterproof |all |eye )*make-?up|démaquillant/.test(t)) return 'cleanser';
+  if (!/\b(hair|cheveux|cabello|cabelo|capelli|haare?|curls?|boucles|rizos|ricci|scalp)\b/.test(t)) return undefined;
+  if (/dry shampoo|shampooing sec/.test(t)) return 'dry_shampoo';
+  if (/heat protect|thermal protect|protection thermique|protecci[oó]n t[ée]rmica|protettore termico|protetor t[ée]rmico|hitzeschutz|t[ée]rmico|thermo-?protect/.test(t)) return 'heat_protectant';
+  if (/\bmousse\b|\bhair ?gel\b|\bgel\b|styl(e|ing)|scrunch|coiff|\bhold\b|define (your )?curls|tenue/.test(t)) return 'hair_styler';
+  if (/leave[- ]in|sans rin[cç]age|without rinsing/.test(t)) return 'leave_in';
+  return undefined;
+}
 
 export function guessCategoryFromName(name: string): ProductCategory | undefined {
   const makeup = NAME_RULES.find(([, re]) => re.test(name))?.[0];

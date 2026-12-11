@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyBaseType, detectActives, isKnownIngredient, parseIngredientList, pillingScore } from '../parser';
+import { classifyBaseType, detectActives, guessCategory, guessCategoryFromLabelText, isKnownIngredient, parseIngredientList, pillingScore } from '../parser';
 import { isFilmFormer, isSilicone } from '../ingredientsDictionary';
 
 describe('ingredient recognition', () => {
@@ -125,5 +125,43 @@ describe('Runs with lost commas', () => {
     expect(l).not.toContain('fragrance');
     expect(l).not.toContain('parfum');
     expect(l).not.toContain('alcohol');
+  });
+});
+
+describe('Real bottles from testing', () => {
+  const cat = (t: string) => {
+    const l = parseIngredientList('Ingredients: ' + t);
+    return guessCategory(l, classifyBaseType(l));
+  };
+  it('a curl gel is a styler, not a water serum', () => {
+    expect(cat('Water (Aqua) (Eau), Glycerin, VP/VA Copolymer, Propanediol, Keratin Amino Acids, Oryza Sativa (Rice) Extract, PEG-40 Hydrogenated Castor Oil, Carbomer, PVP, Disodium EDTA, Sodium Hydroxide, Ethylhexylglycerin, Laurtrimonium Chloride, Polyaminopropyl Biguanide, Phenoxyethanol, Fragrance (Parfum), Linalool')).toBe('hair_styler');
+  });
+  it('a curl mousse is a styler, not a conditioner', () => {
+    expect(cat('Water (Aqua) (Eau), Polyquaternium-4, Isobutane, Propane, Tocopherol, Benzophenone-4, Cetrimonium Chloride, Sodium Lauroyl Sarcosinate, Propylene Glycol, Propanediol, Phenylpropanol, Oleth-10, Hexylene Glycol, Ethylhexylglycerin, Caprylyl Glycol, Phenoxyethanol, Fragrance (Parfum)')).toBe('hair_styler');
+    // even when OCR garbles the polymer: propellant + hair conditioning agent
+    expect(cat('Water, polyouatrnm, Isobutane, Propane, Tocopherol, Cetrimonium Chloride, Propylene Glycol')).toBe('hair_styler');
+  });
+  it('a styling cream with PVP/DMAPA acrylates is a styler', () => {
+    expect(cat('Aqua (Water), PVP/DMAPA Acrylates Copolymer, Polyquaternium-46, Quaternium-80, Hydroxyethylcellulose, PEG-40 Hydrogenated Castor Oil, Fragrance (Parfum), Methylisothiazolinone')).toBe('hair_styler');
+  });
+  it('a two-phase makeup remover is a cleanser', () => {
+    expect(cat('Aqua (Water), Isohexadecane, Cyclomethicone, Propylene Glycol, Dimethicone, Sodium Chloride, Panthenol, Polysorbate 20, Disodium EDTA, Sodium Hydroxide, Methylisothiazolinone, C.I. 61565, C.I. 42090')).toBe('cleanser');
+  });
+  it('a setting spray with PVP stays makeup', () => {
+    expect(cat('Water, Alcohol Denat., Glycerin, PVP, Acrylates Copolymer, Panthenol, Phenoxyethanol')).not.toBe('hair_styler');
+  });
+  it('reads the product type from the rest of the label', () => {
+    expect(guessCategoryFromLabelText('Directions: Scrunch into hair or comb through. Let dry.')).toBe('hair_styler');
+    expect(guessCategoryFromLabelText('Desmaquillante en dos fases. Elimina de forma maquillaje')).toBe('cleanser');
+    expect(guessCategoryFromLabelText('Ideale per capelli ricci. Un protettore termico')).toBe('heat_protectant');
+    expect(guessCategoryFromLabelText('A light moisturising cream for the face')).toBeUndefined();
+  });
+  it('lists fragrance once when OCR splits "Fragrance (Parfum)"', () => {
+    const l = parseIngredientList('Ingredients: Water, Glycerin, Fragrance, Parfum, Linalool', { fuzzy: true });
+    expect(l.filter((x) => x === 'fragrance' || x === 'parfum')).toHaveLength(1);
+  });
+  it('does not take an address line as ingredients', () => {
+    const l = parseIngredientList('Ingredients: Water, Glycerin, Benzyl Alcohol\nLAKME COSMETICS S.L. Ref: 44631 Provença, 55. 08029 BARCELONA', { fuzzy: true });
+    expect(l).toEqual(['water', 'glycerin', 'benzyl alcohol']);
   });
 });

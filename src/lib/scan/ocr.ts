@@ -319,8 +319,10 @@ export function sharpness(source: CanvasImageSource, srcW: number, srcH: number)
 export function scriptLang(text: string): OcrLang {
   const hangul = (text.match(/[\uac00-\ud7a3]/g) ?? []).length;
   const japanese = (text.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) ?? []).length;
-  if (hangul >= 4 && hangul >= japanese) return 'kor';
-  if (japanese >= 4) return 'jpn';
+  // Korean/Japanese passes print a few letters even on a European label.
+  const latin = (text.match(/[a-z]/gi) ?? []).length;
+  if (hangul >= 4 && hangul >= japanese && hangul >= latin * 0.1) return 'kor';
+  if (japanese >= 4 && japanese >= latin * 0.1) return 'jpn';
   return 'eng';
 }
 
@@ -332,6 +334,8 @@ export interface PhotoResult {
   lang: OcrLang;
   /** Why the main reader was skipped, if it was (shown on the failure screen). */
   note?: string;
+  /** Everything the main reader saw on the label (for the product-type hint). */
+  text?: string;
 }
 
 /**
@@ -378,10 +382,14 @@ export async function analyzePhoto(
       // The main reader prints Asian characters (even garbled ones) on Korean
       // and Japanese labels. None at all: Korean/Japanese passes would only
       // spend seconds on an English label it couldn't read.
-      if (opts.langs.length > 1 && !/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text))
-        langs = langs.filter((l) => l === 'eng');
+      // A stray misread character or two on a European label is not enough.
+      const asian = (text.match(/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/gu) ?? []).length;
+      const latin = (text.match(/[a-z]/gi) ?? []).length;
+      if (opts.langs.length > 1 && (asian < 6 || asian < latin * 0.08)) langs = langs.filter((l) => l === 'eng');
       const lang: OcrLang = scriptLang(text) === 'jpn' ? 'jpn' : 'eng';
-      best = { list: mergeIngredientLists(opts.parse(coarse, lang), opts.parse(fineText, lang)), lang };
+      // Start from whichever read found more real names; the other fills gaps.
+      const [a, b] = [opts.parse(coarse, lang), opts.parse(fineText, lang)].sort((x, y) => scoreIngredientList(y).known - scoreIngredientList(x).known);
+      best = { list: mergeIngredientLists(a, b), lang, text };
       scanStats.paddleList = best.list;
       step++;
       opts.onProgress?.(best.list, step, steps);
@@ -418,7 +426,7 @@ export async function analyzePhoto(
       merged = merged.length ? mergeIngredientLists(merged, list) : list;
       quiet = merged.length > before ? 0 : quiet + 1;
       step++;
-      if (scoreIngredientList(merged).known > scoreIngredientList(best.list).known) best = { list: merged, lang: label, note };
+      if (scoreIngredientList(merged).known > scoreIngredientList(best.list).known) best = { list: merged, lang: label, note, text: best.text };
       opts.onProgress?.(best.list, step, steps);
       scanStats.passLists.push({ ms: Date.now() - start, list: best.list.slice() });
       const { known, good } = scoreIngredientList(merged);

@@ -80,5 +80,6 @@ export const COMMON_INCI: string[] = [
   'iron oxides', 'ci 77491', 'ci 77492', 'ci 77499', 'ci 77891', 'ci 77947', 'ci 77007', 'ci 77288',
   // Common dyes in toners, gels and shampoos
   'ci 19140', 'ci 42090', 'ci 15985', 'ci 17200', 'ci 14700', 'ci 16035', 'ci 47005', 'ci 60730', 'ci 61570', 'ci 42051', 'ci 45410', 'ci 15510',
+  'polyquaternium-46', 'polyquaternium-16', 'polyquaternium-55', 'pvp/dmapa acrylates copolymer', 'vp/dmapa acrylates copolymer', 'quaternium-80', 'phenylpropanol', 'oleth-10', 'oleth-20', 'keratin amino acids', 'acyl coenzyme a desaturase', 'lactobacillus/tomato fruit ferment extract', 'leuconostoc/radish root ferment filtrate', 'laurtrimonium chloride', 'polyaminopropyl biguanide', 'benzophenone-4', 'ci 61565', 'isohexadecane', 'cyclomethicone',
   'hydrolyzed elastin', 'hydrolyzed oat protein', 'hydrolyzed jojoba esters', 'serine', 'arginine', 'glycine', 'alanine', 'proline', 'peg-7 glyceryl cocoate', 'oleyl erucate', 'aloe barbadensis', 'tromethamine',
 ];

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { isKnownIngredient, parseIngredientList, scoreIngredientList } from '../lib/engine/parser';
+import { guessCategoryFromLabelText, isKnownIngredient, parseIngredientList, scoreIngredientList } from '../lib/engine/parser';
 import { hasCjk } from '../lib/engine/cjkInci';
 import { FlashlightIcon, ImageIcon } from './icons';
-import type { Product } from '../lib/engine/types';
+import type { Product, ProductCategory } from '../lib/engine/types';
 import { lookupBarcode } from '../lib/scan/barcode';
 import { prewarmPaddle } from '../lib/scan/paddle';
 import {
@@ -32,6 +32,8 @@ export interface ScanDraft {
   translatedFrom?: 'Korean' | 'Japanese';
   /** Shown above the form (e.g. "no ingredient list on Open Beauty Facts"). */
   note?: string;
+  /** Product type the rest of the label suggests ("démaquillant", "scrunch into hair"). */
+  labelHint?: ProductCategory;
 }
 
 type Phase = 'starting' | 'live' | 'analyzing' | 'failed' | 'error';
@@ -162,7 +164,7 @@ export function ScanTab({
     }
     setPhotoUrl(url);
     try {
-      const { list, lang: readLang, note } = await analyzePhoto(bitmap, {
+      const { list, lang: readLang, note, text: labelText } = await analyzePhoto(bitmap, {
         langs: langOrder(),
         crop,
         parse: parseFor,
@@ -177,7 +179,7 @@ export function ScanTab({
       const clean = dropNoise(list);
       if (scoreIngredientList(clean).known >= 2) {
         if (choiceRef.current === 'auto') localStorage.setItem(LAST_KEY, readLang);
-        finish({ name: '', brand: '', ingredientsText: clean.join(', '), source: 'ocr', barcode: barcodeRef.current, photoUrl: url, translatedFrom: TRANSLATED[readLang] });
+        finish({ name: '', brand: '', ingredientsText: clean.join(', '), source: 'ocr', barcode: barcodeRef.current, photoUrl: url, translatedFrom: TRANSLATED[readLang], labelHint: labelText ? guessCategoryFromLabelText(labelText) : undefined });
       } else {
         setFailNote(`${note ? `${note} · ` : ''}read ${list.length} items, ${scoreIngredientList(clean).known} recognised · photo ${bitmap.width}×${bitmap.height}`);
         setPhaseBoth('failed');
