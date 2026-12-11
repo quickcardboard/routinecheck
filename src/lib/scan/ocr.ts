@@ -189,10 +189,53 @@ export async function capturePhoto(video: HTMLVideoElement, track?: MediaStreamT
       ]);
       return await createImageBitmap(blob);
     } catch {
-      /* fall back to the video frame */
+      /* fall back to the video frames */
     }
   }
-  return createImageBitmap(video);
+  // No photo mode (e.g. iPhone Safari): keep the sharpest of a few video frames.
+  let best: ImageBitmap | null = null;
+  let bestScore = -1;
+  for (let i = 0; i < 5; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 110));
+    const frame = await createImageBitmap(video);
+    const score = sharpness(frame, frame.width, frame.height);
+    if (score > bestScore) {
+      best?.close();
+      best = frame;
+      bestScore = score;
+    } else frame.close();
+  }
+  return best!;
+}
+
+/**
+ * How sharp an image is (variance of the Laplacian on a small grayscale copy of
+ * the centre). Higher = crisper text; a blurry or moving frame scores low.
+ */
+export function sharpness(source: CanvasImageSource, srcW: number, srcH: number): number {
+  const w = 320;
+  const h = Math.max(1, Math.round((w * srcH * 0.6) / (srcW * 0.8)));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(source, srcW * 0.1, srcH * 0.2, srcW * 0.8, srcH * 0.6, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const g = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) g[i] = d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114;
+  let sum = 0;
+  let sq = 0;
+  let n = 0;
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const lap = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w];
+      sum += lap;
+      sq += lap * lap;
+      n++;
+    }
+  }
+  return n ? sq / n - (sum / n) ** 2 : 0;
 }
 
 export interface PhotoResult {

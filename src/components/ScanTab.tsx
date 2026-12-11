@@ -13,6 +13,7 @@ import {
   prewarmOcr,
   preprocess,
   recognizeCanvas,
+  sharpness,
   type OcrLang,
 } from '../lib/scan/ocr';
 
@@ -83,6 +84,11 @@ export function ScanTab({
   const streamRef = useRef<MediaStream | null>(null);
   const doneRef = useRef(false);
   const shootingRef = useRef(false);
+  /** Bumped on every new photo/retake: results of an older photo are ignored. */
+  const genRef = useRef(0);
+  /** Auto-capture is on until the user takes or retakes a photo themselves. */
+  const autoRef = useRef(true);
+  const [manual, setManual] = useState(false);
   const cancelledRef = useRef(false);
   const barcodeRef = useRef<string | undefined>(undefined);
   // Language: 'auto' cycles EN → 한국어 → 日本語 until one reads the label, then locks.
@@ -119,6 +125,8 @@ export function ScanTab({
 
   /** Read one still image thoroughly, then go to review (or offer a retake). */
   const readPhoto = async (bitmap: ImageBitmap, crop: typeof CROP | undefined) => {
+    const my = ++genRef.current;
+    const stale = () => cancelledRef.current || genRef.current !== my;
     shootingRef.current = true;
     setPhaseBoth('analyzing');
     setFound([]);
@@ -128,19 +136,24 @@ export function ScanTab({
     shown.height = bitmap.height;
     shown.getContext('2d')!.drawImage(bitmap, 0, 0);
     const url = await new Promise<string>((res) => shown.toBlob((b) => res(b ? URL.createObjectURL(b) : ''), 'image/jpeg', 0.85));
+    if (stale()) {
+      URL.revokeObjectURL(url);
+      return;
+    }
     setPhotoUrl(url);
     try {
       const { list, lang: readLang } = await analyzePhoto(bitmap, {
         langs: langOrder(),
         crop,
         parse: parseFor,
-        isCancelled: () => cancelledRef.current,
+        isCancelled: stale,
         onProgress: (l, step, steps) => {
+          if (stale()) return;
           setFound(l);
           setProgress({ step, steps });
         },
       });
-      if (cancelledRef.current) return;
+      if (stale()) return; // retaken or closed meanwhile: this photo no longer counts
       const clean = dropNoise(list);
       if (scoreIngredientList(clean).known >= 2) {
         if (choiceRef.current === 'auto') localStorage.setItem(LAST_KEY, readLang);
@@ -149,12 +162,16 @@ export function ScanTab({
         setPhaseBoth('failed');
       }
     } catch {
-      setPhaseBoth('failed');
+      if (!stale()) setPhaseBoth('failed');
     }
   };
 
-  const shoot = async () => {
+  const shoot = async (byUser = false) => {
     const video = videoRef.current;
+    if (byUser) {
+      autoRef.current = false;
+      setManual(true);
+    }
     if (!video || shootingRef.current || doneRef.current || !video.videoWidth) return;
     shootingRef.current = true;
     navigator.vibrate?.(40);
@@ -163,6 +180,9 @@ export function ScanTab({
   };
 
   const retake = () => {
+    genRef.current++; // drop the photo being read, if any
+    autoRef.current = false; // the user is choosing the moment now
+    setManual(true);
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     setPhotoUrl(null);
     setFound([]);
@@ -259,12 +279,14 @@ export function ScanTab({
 
   // Live watch: quick reads only to notice an ingredient list, then take a photo.
   useEffect(() => {
-    if (phase !== 'live') return;
+    if (phase !== 'live' || !autoRef.current) return;
     let stop = false;
     (async () => {
       const video = videoRef.current!;
       const started = Date.now();
       let textSeen = false;
+      let hits = 0; // consecutive frames that look like an ingredient list
+      let peak = 0; // sharpest frame seen so far
       while (!stop && !cancelledRef.current && !doneRef.current && !shootingRef.current) {
         if (video.readyState < 2 || !video.videoWidth) {
           await new Promise((r) => setTimeout(r, 200));
@@ -272,13 +294,15 @@ export function ScanTab({
         }
         const frameLang = langRef.current;
         let text = '';
+        const sharp = sharpness(video, video.videoWidth, video.videoHeight);
+        peak = Math.max(peak, sharp);
         try {
           text = await recognizeCanvas(preprocess(video, video.videoWidth, video.videoHeight, CROP, 1400), 'sparse', frameLang);
         } catch {
           setPhaseBoth('error');
           return;
         }
-        if (stop || shootingRef.current || doneRef.current) return;
+        if (stop || shootingRef.current || doneRef.current || !autoRef.current) return;
         const list = parseFor(text, frameLang);
         const known = scoreIngredientList(list).known;
         if (known > 0) setFound(list);
@@ -289,7 +313,11 @@ export function ScanTab({
           localStorage.setItem(LAST_KEY, frameLang);
         }
         textSeen ||= text.replace(/\s/g, '').length > 60;
-        if (looksLikeList || (textSeen && Date.now() - started > AUTO_SHOT_MS)) {
+        hits = looksLikeList ? hits + 1 : 0;
+        // Only shoot when the list was seen twice in a row (camera is steady)
+        // and the view is about as sharp as the best moment so far.
+        const steadyAndSharp = sharp >= peak * 0.7;
+        if (steadyAndSharp && (hits >= 2 || (textSeen && Date.now() - started > AUTO_SHOT_MS))) {
           await shoot();
           return;
         }
@@ -369,7 +397,7 @@ export function ScanTab({
             <button className={`torch ${torch ? 'on' : ''}`} onClick={toggleTorch} aria-label="Flashlight"><FlashlightIcon size={20} /></button>
           )}
           {phase === 'live' && (
-            <button className="shutter" onClick={shoot} aria-label="Take photo of the ingredient list" />
+            <button className="shutter" onClick={() => shoot(true)} aria-label="Take photo of the ingredient list" />
           )}
           {phase !== 'failed' && <div className="viewfinder-status">{phase === 'starting' ? 'Opening camera…' : status}</div>}
         </div>
@@ -401,12 +429,16 @@ export function ScanTab({
       )}
 
       {phase === 'live' && (
-        <p className="tiny muted center">The photo is taken automatically when an ingredient list is in the frame, or tap the white button.</p>
+        <p className="tiny muted center">
+          {manual
+            ? 'Hold the list flat in the frame, wait for it to look sharp, then tap the white button.'
+            : 'The photo is taken automatically when a sharp ingredient list is in the frame, or tap the white button.'}
+        </p>
       )}
 
       <div className="row">
         {phase === 'analyzing' ? (
-          <button className="btn btn-ghost grow" onClick={retake}>Cancel and retake</button>
+          <button className="btn btn-ghost grow" onClick={retake}>Retake photo</button>
         ) : (
           <label className="btn btn-ghost grow center">
             <input type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
