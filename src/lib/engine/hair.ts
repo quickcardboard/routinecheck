@@ -90,11 +90,14 @@ const HAIR_NAME_RULES: [ProductCategory, RegExp][] = [
   ['dry_shampoo', /dry shampoo|shampooing sec|드라이 ?샴푸|ドライシャンプー/i],
   ['heat_protectant', /heat|thermal|thermo|blow ?dry|열 ?보호|히트|ヒート/i],
   ['hairspray', /hair ?spray|hairspray|laque|헤어 ?스프레이|ヘアスプレー|ケープ/i],
-  ['scalp_treatment', /scalp|두피|スカルプ|頭皮|育毛|hair ?tonic|헤어 ?토닉/i],
+  // A "scalp shampoo" is a shampoo.
   ['shampoo', /shampoo|shampooing|champú|샴푸|シャンプー/i],
-  ['leave_in', /leave[- ]?in|detangl|démêlant|without rinse|sans rinçage|ヘアミルク|헤어 ?밀크|노워시|洗い流さない/i],
+  ['scalp_treatment', /scalp|두피|スカルプ|頭皮|育毛|hair ?tonic|헤어 ?토닉/i],
+  ['leave_in', /leave[- ]?in|without rinse|sans rinçage|ヘアミルク|헤어 ?밀크|노워시|洗い流さない/i],
+  // A deep conditioner is a mask; a detangling conditioner is still a conditioner.
+  ['hair_mask', /hair ?(mask|masque|treatment|pack)|\bmasque\b|deep condition|reconstructor|bond (repair|build|perfect)|perfector|트리트먼트|헤어 ?(팩|마스크)|トリートメント|ヘア ?(マスク|パック)/i],
   ['conditioner', /conditioner|après[- ]shampooing|\bcrème rinse\b|컨디셔너|린스|コンディショナー|リンス/i],
-  ['hair_mask', /hair ?(mask|masque|treatment|pack)|deep condition|bond (repair|build|perfect)|트리트먼트|헤어 ?(팩|마스크)|トリートメント|ヘア ?(マスク|パック)/i],
+  ['leave_in', /detangl|démêlant/i],
   ['hair_oil_serum', /hair ?(oil|serum|essence|elixir)|anti[- ]?frizz|헤어 ?(오일|세럼|에센스)|ヘア ?(オイル|セラム|エッセンス)/i],
   ['hair_styler', /mousse|pomade|\bwax\b|curl|styling|texturi[sz]ing|sea salt|hair ?gel|edge control|custard|컬|왁스|스타일링|ムース|ワックス|スタイリング|カール/i],
 ];

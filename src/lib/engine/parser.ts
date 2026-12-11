@@ -572,6 +572,18 @@ export function pillingScore(ings: string[]): 0 | 1 | 2 | 3 {
   return Math.min(3, n) as 0 | 1 | 2 | 3;
 }
 
+/**
+ * How much a list reads like a cream: emulsifiers, fatty alcohols, butters and
+ * occlusives near the top (2 each), lighter emollients (1 each). Serums and
+ * toners rarely reach 3; most creams and lotions do. Silicone-only gel creams
+ * don't, so they still need a name like "gel cream" to be told from a serum.
+ */
+const CREAM_STRONG = /^(cetearyl|cetyl|stearyl|behenyl|arachidyl) alcohol$|^glyceryl stearate|^peg-\d+ stearate$|^ceteareth-\d+$|^cetearyl glucoside$|olivate$|^potassium cetyl phosphate$|methylglucose (sesqui|di)stearate$|butter$|^petrolatum$|^lanolin$|^stearic acid$/;
+const CREAM_LIGHT = /^caprylic\/capric triglyceride$|^squalane$|^hydrogenated polyisobutene$|^dimethicone$/;
+export function creamScore(ings: string[]): number {
+  return ings.slice(0, 12).reduce((n, i, k) => n + (CREAM_STRONG.test(i) ? 2 : CREAM_LIGHT.test(i) && (i !== 'dimethicone' || k < 5) ? 1 : 0), 0);
+}
+
 /** Best-effort category guess for scanned/pasted products. The user confirms it. */
 export function guessCategory(ings: string[], base: BaseType): ProductCategory {
   const hair = guessHairCategory(ings);
@@ -582,6 +594,7 @@ export function guessCategory(ings: string[], base: BaseType): ProductCategory {
   const hasMineralHigh = ings.slice(0, 5).some((i) => i === 'zinc oxide' || i === 'titanium dioxide');
   if (hasOrganicFilter || hasMineralHigh) return 'sunscreen';
   if (base === 'oil' || base === 'anhydrous') return 'serum_oil_anhydrous';
+  if (creamScore(ings) >= 3) return 'moisturizer';
   return 'serum_water';
 }
 
@@ -591,29 +604,32 @@ export function guessCategory(ings: string[], base: BaseType): ProductCategory {
  * Order matters: "eye primer" is eye makeup, "powder foundation" is foundation.
  */
 const NAME_RULES: [ProductCategory, RegExp][] = [
-  ['setting_spray', /setting (spray|mist)|fixing (spray|mist)|makeup (setting|fixing|fix)|\bfixer\b|픽서|フィックス|キープミスト|メイクキープ/i],
+  ['setting_spray', /setting (spray|mist)|fixing (spray|mist)|makeup (setting|fixing|fix)|\bfixer\b|\bfix\+|픽서|フィックス|キープミスト|メイクキープ/i],
   ['lip_makeup', /\blip(s|stick)?\b|lip ?(gloss|tint|liner|oil|stain|lacquer|crayon|plump)|립|틴트|口紅|リップ|グロス|ルージュ/i],
   ['eye_makeup', /mascara|eye ?liner|eye ?shadow|eye ?palette|eye ?primer|\bbrows?\b|eyebrow|\bkohl\b|\blash(es)?\b|마스카라|아이라이너|아이섀도|섀도우|브로우|아이브로|マスカラ|アイライナー|アイシャドウ|アイブロウ|アイカラー|眉/i],
-  ['primer', /primer|makeup base|메이크업 ?베이스|프라이머|化粧下地|下地|プライマー/i],
-  ['foundation_concealer', /foundation|concealer|skin ?tint|\b[bc]c ?cream\b|cushion|파운데이션|컨실러|쿠션|비비|ファンデ|コンシーラー|クッション/i],
+  // Blush before primer: "primer-infused blush" is a blush.
   ['blush_bronzer', /blush|bronzer|highlighter|contour|\bcheek|블러셔|블러쉬|치크|브론저|하이라이터|쉐딩|チーク|ハイライト|ブロンザー|シェーディング/i],
+  ['primer', /primer|makeup base|메이크업 ?베이스|프라이머|化粧下地|下地|プライマー/i],
+  ['foundation_concealer', /foundation|concealer|skin ?tint|tinted moisturi|\b[bc]c ?cream\b|cushion|파운데이션|컨실러|쿠션|비비|ファンデ|コンシーラー|クッション/i],
   ['powder', /powder|파우더|팩트|パウダー|おしろい/i],
 ];
 
 /** Skin care step from its name, checked after makeup and hair (first match wins). */
 const SKIN_NAME_RULES: [ProductCategory, RegExp][] = [
-  ['sunscreen', /\bspf\b|sunscreen|sun ?(cream|screen|stick|fluid|milk|gel|serum|essence)|écran solaire|protection solaire|선크림|선 ?스틱|日焼け止め/i],
+  ['sunscreen', /\bspf(\b|\d)|\buv (aqua|essence|gel|milk|fluid)|sunscreen|sun ?(cream|screen|stick|fluid|milk|gel|serum|essence)|écran solaire|protection solaire|선크림|선 ?스틱|日焼け止め/i],
   ['cleanser', /cleans|face ?wash|facial wash|micellar|nettoyant|démaquill|클렌|洗顔|クレンジング/i],
-  ['toner_essence', /toner|tonique|essence|facial mist|face mist|토너|에센스|化粧水/i],
+  ['toner_essence', /toner|tonique|\btonic\b|exfoliant|essence|facial mist|face mist|토너|에센스|化粧水/i],
   ['serum_oil_anhydrous', /face oil|facial oil|squalane|huile (visage|sèche)|페이스 ?오일|フェイスオイル/i],
   ['serum_water', /serum|sérum|ampoule|booster|concentrate|세럼|앰플|美容液/i],
-  ['moisturizer', /moisturi|cream|crème|creme|lotion|emulsion|\bbalm\b|hydratant|크림|クリーム|乳液/i],
+  ['moisturizer', /moisturi|water ?gel|gel[- ]cream|cream|crème|creme|lotion|emulsion|\bbalm\b|hydratant|크림|クリーム|乳液/i],
 ];
+
+const MAKEUP_FIRST = new Set<ProductCategory>(['eye_makeup', 'lip_makeup', 'blush_bronzer', 'foundation_concealer', 'setting_spray']);
 
 export function guessCategoryFromName(name: string): ProductCategory | undefined {
   const makeup = NAME_RULES.find(([, re]) => re.test(name))?.[0];
-  // "Curl & lift mascara" and "lip oil" are makeup even with a hair-ish word.
-  if (makeup === 'eye_makeup' || makeup === 'lip_makeup') return makeup;
+  // "Curl & lift mascara", "lip oil" and "cheek heat blush" are makeup even with a hair-ish word.
+  if (makeup && MAKEUP_FIRST.has(makeup)) return makeup;
   return guessHairCategoryFromName(name) ?? makeup;
 }
 
