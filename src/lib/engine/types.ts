@@ -62,9 +62,6 @@ export interface Product {
   /** Catalog products: where to buy and where the ingredient list came from. */
   shopUrl?: string;
   sourceUrl?: string;
-  /** What the user paid (their own products) and how long one lasts, for the monthly cost. */
-  price?: number;
-  lastsMonths?: number;
   barcode?: string;
   imageUrl?: string;
   affiliateUrl?: string;

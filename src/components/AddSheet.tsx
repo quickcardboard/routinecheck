@@ -217,8 +217,6 @@ const HAIR_EQUIVALENT: Partial<Record<ProductCategory, ProductCategory>> = {
 };
 const SKIN_CATEGORIES = (Object.keys(CATEGORY_LABEL) as ProductCategory[]).filter((c) => areaOfCategory(c) === 'skin' && !MAKEUP_CATEGORIES.includes(c));
 
-const LASTS: [number, string][] = [[0.5, '2 weeks'], [1, '1 month'], [2, '2 months'], [3, '3 months'], [4, '4 months'], [6, '6 months'], [12, 'A year']];
-
 function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; onBack?: () => void; onAdd: (p: Product) => void }) {
   const fuzzy = draft.source === 'ocr';
   const [name, setName] = useState(draft.name);
@@ -236,9 +234,6 @@ function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; 
   const guessed = c.guessedCategory;
   const cat = category ?? guessCategoryFromName(`${brand} ${name}`) ?? (area === 'skin' ? guessSkinCategoryFromName(name) : undefined) ?? (area === 'hair' ? HAIR_EQUIVALENT[guessed] ?? guessed : guessed);
   const untranslated = ings.filter(hasCjk);
-  const [price, setPrice] = useState('');
-  const [lasts, setLasts] = useState(2);
-  const priceNum = Number(price.replace(/[^0-9.]/g, ''));
   // Small bottles often have no list: they can still go in, checked for order and missing steps only.
   const noList = ings.length === 0;
   const canAdd = noList ? !!(brand.trim() || name.trim()) : ings.length >= 2;
@@ -314,19 +309,6 @@ function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; 
         <p className="tiny muted">Without a list we can still check its order and missing steps, but not ingredient clashes.</p>
       )}
 
-      <div className="row price-row">
-        <label className="field">
-          <span>Price (optional)</span>
-          <input className="input" inputMode="decimal" placeholder="$" value={price} onChange={(e) => setPrice(e.target.value)} />
-        </label>
-        <label className="field">
-          <span>One lasts about</span>
-          <select className="input" value={lasts} onChange={(e) => setLasts(Number(e.target.value))}>
-            {LASTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </label>
-      </div>
-
       <div className="row">
         {onBack && <button className="btn btn-ghost" onClick={onBack}>Back</button>}
         <button
@@ -334,10 +316,7 @@ function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; 
           disabled={!canAdd}
           onClick={() =>
             // Only English goes into the app: untranslated Korean/Japanese names are left out.
-            onAdd({
-              ...buildProduct({ brand, name, category: cat, ingredients: ings.filter((i) => !hasCjk(i)), source: draft.source, barcode: draft.barcode, imageUrl: draft.imageUrl }),
-              ...(priceNum > 0 ? { price: priceNum, lastsMonths: lasts } : {}),
-            })
+            onAdd(buildProduct({ brand, name, category: cat, ingredients: ings.filter((i) => !hasCjk(i)), source: draft.source, barcode: draft.barcode, imageUrl: draft.imageUrl }))
           }
         >
           {noList ? 'Add without ingredients' : 'Add to routine'}
