@@ -600,11 +600,30 @@ const NAME_RULES: [ProductCategory, RegExp][] = [
   ['powder', /powder|파우더|팩트|パウダー|おしろい/i],
 ];
 
+/** Skin care step from its name, checked after makeup and hair (first match wins). */
+const SKIN_NAME_RULES: [ProductCategory, RegExp][] = [
+  ['sunscreen', /\bspf\b|sunscreen|sun ?(cream|screen|stick|fluid|milk|gel|serum|essence)|écran solaire|protection solaire|선크림|선 ?스틱|日焼け止め/i],
+  ['cleanser', /cleans|face ?wash|facial wash|micellar|nettoyant|démaquill|클렌|洗顔|クレンジング/i],
+  ['toner_essence', /toner|tonique|essence|facial mist|face mist|토너|에센스|化粧水/i],
+  ['serum_oil_anhydrous', /face oil|facial oil|squalane|huile (visage|sèche)|페이스 ?오일|フェイスオイル/i],
+  ['serum_water', /serum|sérum|ampoule|booster|concentrate|세럼|앰플|美容液/i],
+  ['moisturizer', /moisturi|cream|crème|creme|lotion|emulsion|\bbalm\b|hydratant|크림|クリーム|乳液/i],
+];
+
 export function guessCategoryFromName(name: string): ProductCategory | undefined {
   const makeup = NAME_RULES.find(([, re]) => re.test(name))?.[0];
   // "Curl & lift mascara" and "lip oil" are makeup even with a hair-ish word.
   if (makeup === 'eye_makeup' || makeup === 'lip_makeup') return makeup;
   return guessHairCategoryFromName(name) ?? makeup;
+}
+
+/**
+ * Skin care step from a product name ("Hydrating Facial Cleanser" -> cleanser).
+ * Use after guessCategoryFromName: the ingredient guess can't tell a watery
+ * cleanser from a water serum, but the name can.
+ */
+export function guessSkinCategoryFromName(name: string): ProductCategory | undefined {
+  return SKIN_NAME_RULES.find(([, re]) => re.test(name))?.[0];
 }
 
 export interface Classification {

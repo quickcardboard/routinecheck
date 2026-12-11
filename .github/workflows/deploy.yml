@@ -25,6 +25,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # Refresh the Open Beauty Facts search list. If the download fails, the
+      # copy saved in the repository is used instead.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Refresh Open Beauty Facts search list
+        continue-on-error: true
+        run: pip install duckdb && python scripts/build-obf-index.py
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeRoutine, autoSortRoutine } from '../conflictEngine';
-import { guessCategoryFromName } from '../parser';
+import { guessCategoryFromName, guessSkinCategoryFromName } from '../parser';
 import { seedById } from '../../../data/seedProducts';
 import { PRESETS } from '../../../data/presets';
 import type { Product } from '../types';
@@ -89,6 +89,16 @@ describe('category from product name', () => {
     ['チーク', 'blush_bronzer'],
   ])('%s → %s', (name, cat) => {
     expect(guessCategoryFromName(name)).toBe(cat);
+  });
+
+  it('reads skin care steps from the name', () => {
+    expect(guessSkinCategoryFromName('Hydrating Facial Cleanser')).toBe('cleanser');
+    expect(guessSkinCategoryFromName('UV Clear Face Sunscreen SPF 46')).toBe('sunscreen');
+    expect(guessSkinCategoryFromName('Hyaluronic Acid 2% + B5 Serum')).toBe('serum_water');
+    expect(guessSkinCategoryFromName('Moisturizing Cream')).toBe('moisturizer');
+    expect(guessSkinCategoryFromName('Gokujyun Hydrating Toner')).toBe('toner_essence');
+    expect(guessSkinCategoryFromName('Argan Face Oil')).toBe('serum_oil_anhydrous');
+    expect(guessSkinCategoryFromName('Mystery Product')).toBeUndefined();
   });
 
   it('leaves skincare names alone', () => {

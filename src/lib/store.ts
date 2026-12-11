@@ -137,6 +137,12 @@ export function useRoutineStore() {
       }));
       return slot;
     },
+    /** Price and how long it lasts, on one of the user's own products. */
+    setPrice: (productId: string, price: number | undefined, lastsMonths: number) =>
+      setState((s) => ({
+        ...s,
+        custom: s.custom.map((p) => (p.id === productId ? { ...p, price, lastsMonths: price ? lastsMonths : undefined } : p)),
+      })),
     /** Replace the user's own routine (the quiz does this after asking). */
     setRoutine: (slot: Slot, ids: string[]) => setState((s) => ({ ...s, demo: undefined, [slot]: entries(ids) })),
     remove: (slot: Slot, key: string) => update(slot, (l) => l.filter((e) => e.key !== key)),

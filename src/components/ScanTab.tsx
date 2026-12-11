@@ -30,6 +30,8 @@ export interface ScanDraft {
   photoUrl?: string;
   /** Set when the label was read in Korean/Japanese and translated to English INCI. */
   translatedFrom?: 'Korean' | 'Japanese';
+  /** Shown above the form (e.g. "no ingredient list on Open Beauty Facts"). */
+  note?: string;
 }
 
 type Phase = 'starting' | 'live' | 'analyzing' | 'failed' | 'error';

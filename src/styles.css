@@ -504,3 +504,12 @@ label.btn { cursor: pointer; }
 .shop-link { margin-left: auto; flex: none; font-size: 12px; font-weight: 700; color: var(--rose-deep); text-decoration: none;
   border: 1px solid var(--blush-2); border-radius: 999px; padding: 3px 10px; background: #fff; }
 .card-brand .shop-link { margin-left: 8px; padding: 1px 8px; font-size: 11px; }
+.price-row .field { flex: 1; min-width: 0; }
+.credit a { color: inherit; }
+.warn-text { color: #b4532a; display: block; }
+.result:disabled { opacity: .6; }
+.card-note { font-size: 11.5px; color: #8a7a80; margin-top: 2px; }
+.cost-link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--rose-deep); text-decoration: underline; cursor: pointer; text-align: left; }
+.score-cost { display: block; font-size: 13px; margin-top: 2px; }
+.price-edit { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.price-edit .input { width: auto; flex: 1; min-width: 70px; padding: 6px 8px; font-size: 14px; }

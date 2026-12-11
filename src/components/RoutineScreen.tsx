@@ -82,6 +82,12 @@ export function RoutineScreen({
       .filter((c) => c.productAId === key || c.productBId === key)
       .sort((x, y) => SEVERITY_RANK[y.severity] - SEVERITY_RANK[x.severity])[0];
 
+  /** Monthly cost, shown only when every product in this routine has a price. */
+  const monthly = items.length > 0 && items.every((i) => i.product.price && i.product.lastsMonths)
+    ? items.reduce((sum, i) => sum + i.product.price! / i.product.lastsMonths!, 0)
+    : undefined;
+  const ownIds = new Set(store.customProducts.map((p) => p.id));
+
   const hasOrderIssue = analysis.conflicts.some((c) => c.severity === 'order_error' || c.shortBadge === 'SPF DILUTION');
 
   return (
@@ -139,8 +145,13 @@ export function RoutineScreen({
                   : 'No clashes, pilling or order issues found.'
                 : `${analysis.conflicts.length} issue${analysis.conflicts.length > 1 ? 's' : ''} found`}
             </span>
+            {monthly !== undefined && <span className="score-cost">About <strong>${fmt(monthly)}</strong> a month</span>}
           </div>
         </div>
+      )}
+
+      {items.length > 0 && !showScore && monthly !== undefined && (
+        <p className="score-cost">About <strong>${fmt(monthly)}</strong> a month for this routine</p>
       )}
 
       {items.length > 0 && (
@@ -183,6 +194,8 @@ export function RoutineScreen({
                       <a className="shop-link" href={product.shopUrl} target="_blank" rel="noopener noreferrer sponsored">Shop</a>
                     )}
                   </div>
+                  {product.rawIngredients.length === 0 && <div className="card-note">No ingredient list: clashes not checked</div>}
+                  {ownIds.has(product.id) && <PriceLine store={store} product={product} />}
                   {worst && !shownOnConnector && (
                     <button className="mini-badge" style={{ background: SEVERITY_STYLE[worst.severity].color }} onClick={() => setOpenConflict(worst)}>
                       {worst.shortBadge}
@@ -321,5 +334,37 @@ function ProfileCard({ store, area, onTakeQuiz }: { store: RoutineStore; area: A
       </div>
       <button className="link-btn" onClick={onTakeQuiz}>Retake</button>
     </div>
+  );
+}
+
+/** Monthly amounts: cents under $10, whole dollars above. */
+const fmt = (n: number) => (n < 10 ? n.toFixed(2) : String(Math.round(n)));
+/** Prices as entered: $12 or $18.99. */
+const money = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+const LASTS: [number, string][] = [[0.5, '2 weeks'], [1, '1 month'], [2, '2 months'], [3, '3 months'], [4, '4 months'], [6, '6 months'], [12, 'a year']];
+
+/** Price on one of your own products: "Add price", or "$24 · lasts 3 months · about $8/month". */
+function PriceLine({ store, product }: { store: RoutineStore; product: { id: string; price?: number; lastsMonths?: number } }) {
+  const [editing, setEditing] = useState(false);
+  const [price, setPrice] = useState(product.price ? String(product.price) : '');
+  const [lasts, setLasts] = useState(product.lastsMonths ?? 2);
+  if (editing) {
+    const n = Number(price.replace(/[^0-9.]/g, ''));
+    return (
+      <div className="price-edit">
+        <input className="input" inputMode="decimal" placeholder="$ price" aria-label="Price" value={price} autoFocus onChange={(e) => setPrice(e.target.value)} />
+        <select className="input" aria-label="One lasts about" value={lasts} onChange={(e) => setLasts(Number(e.target.value))}>
+          {LASTS.map(([v, l]) => <option key={v} value={v}>lasts {l}</option>)}
+        </select>
+        <button className="btn btn-primary" onClick={() => { store.setPrice(product.id, n > 0 ? n : undefined, lasts); setEditing(false); }}>Save</button>
+      </div>
+    );
+  }
+  return (
+    <button className="cost-link" onClick={() => setEditing(true)}>
+      {product.price && product.lastsMonths
+        ? `$${money(product.price)} · lasts ${LASTS.find(([v]) => v === product.lastsMonths)?.[1] ?? `${product.lastsMonths} months`} · about $${fmt(product.price / product.lastsMonths)}/month`
+        : 'Add price'}
+    </button>
   );
 }
