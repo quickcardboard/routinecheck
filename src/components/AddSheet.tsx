@@ -1,23 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { buildProduct, classifyIngredients, parseIngredientList } from '../lib/engine/parser';
 import { CATEGORY_LABEL, CATEGORY_ORDER, type Product, type ProductCategory } from '../lib/engine/types';
-import { lookupBarcode } from '../lib/scan/barcode';
 import type { RoutineStore } from '../lib/store';
+import { ScanTab, type ScanDraft } from './ScanTab';
 import { BaseBadge, Sheet } from './ui';
 
-type Tab = 'search' | 'barcode' | 'label' | 'paste';
+type Tab = 'scan' | 'search' | 'paste';
 
-interface Draft {
-  name: string;
-  brand: string;
-  ingredientsText: string;
-  source: Product['source'];
-  barcode?: string;
-  imageUrl?: string;
-}
+type Draft = ScanDraft;
 
 export function AddSheet({ store, onAdd, onClose }: { store: RoutineStore; onAdd: (p: Product) => void; onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>('search');
+  const [tab, setTab] = useState<Tab>('scan');
   const [draft, setDraft] = useState<Draft | null>(null);
 
   return (
@@ -28,9 +21,8 @@ export function AddSheet({ store, onAdd, onClose }: { store: RoutineStore; onAdd
         <>
           <div className="tabs" role="tablist">
             {([
+              ['scan', '📸', 'Scan'],
               ['search', '🔎', 'Search'],
-              ['barcode', '▥', 'Barcode'],
-              ['label', '📸', 'Label'],
               ['paste', '📋', 'Paste'],
             ] as const).map(([id, icon, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
@@ -40,8 +32,13 @@ export function AddSheet({ store, onAdd, onClose }: { store: RoutineStore; onAdd
             ))}
           </div>
           {tab === 'search' && <SearchTab store={store} onPick={onAdd} />}
-          {tab === 'barcode' && <BarcodeTab onFound={setDraft} onFallback={() => setTab('label')} />}
-          {tab === 'label' && <LabelTab onDone={setDraft} />}
+          {tab === 'scan' && (
+            <ScanTab
+              findSaved={(code) => store.customProducts.find((p) => p.barcode === code)}
+              onDraft={setDraft}
+              onSavedProduct={onAdd}
+            />
+          )}
           {tab === 'paste' && <PasteTab onDone={setDraft} />}
         </>
       )}
@@ -88,132 +85,6 @@ function SearchTab({ store, onPick }: { store: RoutineStore; onPick: (p: Product
 }
 
 // ---------------------------------------------------------------------------
-
-function BarcodeTab({ onFound, onFallback }: { onFound: (d: Draft) => void; onFallback: () => void }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [status, setStatus] = useState<'starting' | 'scanning' | 'looking' | 'notfound' | 'error'>('starting');
-  const [code, setCode] = useState('');
-  const [manual, setManual] = useState('');
-  const handled = useRef(false);
-
-  const lookup = async (barcode: string) => {
-    setCode(barcode);
-    setStatus('looking');
-    try {
-      const hit = await lookupBarcode(barcode);
-      if (hit && hit.ingredientsText) {
-        onFound({ name: hit.name, brand: hit.brand, ingredientsText: hit.ingredientsText, source: 'barcode', barcode, imageUrl: hit.imageUrl });
-      } else {
-        setStatus('notfound');
-      }
-    } catch {
-      setStatus('notfound');
-    }
-  };
-
-  useEffect(() => {
-    let controls: { stop: () => void } | undefined;
-    let cancelled = false;
-    (async () => {
-      try {
-        const { BrowserMultiFormatReader } = await import('@zxing/browser');
-        const reader = new BrowserMultiFormatReader();
-        if (cancelled || !videoRef.current) return;
-        controls = await reader.decodeFromConstraints(
-          { video: { facingMode: 'environment' } },
-          videoRef.current,
-          (result) => {
-            if (result && !handled.current) {
-              handled.current = true;
-              controls?.stop();
-              lookup(result.getText());
-            }
-          },
-        );
-        if (cancelled) controls.stop();
-        else setStatus('scanning');
-      } catch {
-        if (!cancelled) setStatus('error');
-      }
-    })();
-    return () => {
-      cancelled = true;
-      controls?.stop();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return (
-    <div className="scan">
-      {(status === 'starting' || status === 'scanning') && (
-        <div className="viewfinder">
-          <video ref={videoRef} playsInline muted />
-          <div className="scan-line" />
-          <p className="viewfinder-hint">{status === 'starting' ? 'Opening camera…' : 'Point at the barcode'}</p>
-        </div>
-      )}
-      {status === 'looking' && <p className="center pad">Looking up {code}… ✨</p>}
-      {status === 'notfound' && (
-        <div className="center pad">
-          <p>We couldn’t find ingredients for <strong>{code}</strong> yet.</p>
-          <button className="btn btn-primary" onClick={onFallback}>📸 Snap the ingredient label instead</button>
-        </div>
-      )}
-      {status === 'error' && <p className="muted pad">Camera unavailable. Allow camera access, or type the barcode number below.</p>}
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (manual.trim()) lookup(manual.trim());
-        }}
-      >
-        <input className="input" inputMode="numeric" placeholder="Or type the barcode number" value={manual} onChange={(e) => setManual(e.target.value)} />
-        <button className="btn">Go</button>
-      </form>
-      <p className="tiny muted">Product data from Open Beauty Facts, a free community database.</p>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-
-function LabelTab({ onDone }: { onDone: (d: Draft) => void }) {
-  const [progress, setProgress] = useState<number | null>(null);
-  const [error, setError] = useState('');
-
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
-    setError('');
-    setProgress(0);
-    try {
-      const { recognizeIngredients } = await import('../lib/scan/ocr');
-      const text = await recognizeIngredients(file, setProgress);
-      onDone({ name: '', brand: '', ingredientsText: text, source: 'ocr' });
-    } catch {
-      setError('Couldn’t read that photo. Try again in good light, or paste the list instead.');
-      setProgress(null);
-    }
-  };
-
-  return (
-    <div className="scan">
-      <label className="snap">
-        <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => onFile(e.target.files?.[0])} />
-        <span className="snap-icon">📸</span>
-        <strong>Snap the ingredient list</strong>
-        <span className="muted">Flat, close-up and well lit works best</span>
-      </label>
-      {progress !== null && (
-        <div className="progress">
-          <div style={{ width: `${progress}%` }} />
-          <span>Reading label… {progress}%</span>
-        </div>
-      )}
-      {error && <p className="error">{error}</p>}
-      <p className="tiny muted">Text is read on your phone. Photos are never uploaded.</p>
-    </div>
-  );
-}
 
 function PasteTab({ onDone }: { onDone: (d: Draft) => void }) {
   const [text, setText] = useState('');

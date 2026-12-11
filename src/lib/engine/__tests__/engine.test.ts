@@ -42,7 +42,7 @@ describe('parser', () => {
   });
 
   it('ignores lactic acid used as a trace pH adjuster', () => {
-    const ings = 'Water, Glycerin, x1, x2, x3, x4, x5, x6, x7, x8, x9, Lactic Acid';
+    const ings = 'Water, Glycerin, Butylene Glycol, Propanediol, Panthenol, Allantoin, Betaine, Trehalose, Carbomer, Xanthan Gum, Phenoxyethanol, Lactic Acid';
     expect(buildProduct({ brand: 'x', name: 'y', ingredients: ings }).activeGroups).not.toContain('aha');
   });
 

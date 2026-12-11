@@ -14,10 +14,12 @@ No AI and no backend: all analysis is deterministic TypeScript running on the ph
 
 | Method | How it works |
 | --- | --- |
+| **Scan** (default) | One automatic camera view. A barcode is decoded and looked up in [Open Beauty Facts](https://world.openbeautyfacts.org). At the same time the ingredient list is read continuously with on-device OCR (Tesseract.js, alternating two reading modes and merging frames). It finishes by itself once the list looks real. A barcode that isn't in the database is remembered with its scanned ingredients, so the next scan is instant. |
+| Upload photo | Same OCR on a saved photo |
 | Search | Built-in library of generic **sample formulas** (`src/data/seedProducts.ts`) |
-| Barcode | Camera scanning (ZXing) → [Open Beauty Facts](https://world.openbeautyfacts.org) lookup, called from the user's browser |
-| Label photo | On-device OCR (Tesseract.js, WebAssembly). Photos are never uploaded. A fuzzy matcher fixes common scan typos. |
 | Paste | Paste any INCI list from a retailer or brand site |
+
+The label parser handles US "Drug Facts" panels (active + inactive ingredients), `1,2-Hexanediol`, commas the camera misread or dropped, dot leaders and trailing package text, and corrects typos against ~400 known INCI names. Photos never leave the phone. The OCR engine and English model are served from the app itself (`npm run ocr-assets` copies them to `public/ocr/`).
 
 The user always confirms the step type and can edit the scanned text before adding.
 
