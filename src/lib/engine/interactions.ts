@@ -104,6 +104,8 @@ const SRC = {
   spfLayer: 'https://health.clevelandclinic.org/is-the-sunscreen-in-your-makeup-enough',
   bpFabric: 'https://www.consumerreports.org/bed-bath/towels-that-resist-bleaching-from-benzoyl-peroxide/',
   hqStatpearls: 'https://www.ncbi.nlm.nih.gov/books/NBK539693/',
+  fragrancePrevalence: 'https://pubmed.ncbi.nlm.nih.gov/26370659/',
+  euAllergens: 'https://single-market-economy.ec.europa.eu/sectors/cosmetics/cosmetic-products-specific-topics/fragrance-allergens-labelling_en',
 } as const;
 
 export const INTERACTIONS: Interaction[] = [
@@ -575,7 +577,25 @@ export function tagsOf(p: Product): Set<Tag> {
 }
 
 /** Rinse-off products touch skin briefly, so pair worries mostly don't apply. */
-export const isRinseOff = (p: Product) => p.category === 'cleanser' || p.category === 'shampoo' || p.category === 'conditioner';
+export const isRinseOff = (p: Product) =>
+  p.category === 'cleanser' || p.category === 'shampoo' || p.category === 'conditioner' || p.category === 'hair_mask';
+
+/**
+ * Fragrance ingredients that cause allergic rashes most often or most
+ * strongly. Ordinary fragrance is handled by the quiz ranking; these get a
+ * note on leave-on products for people with sensitive skin.
+ */
+export const STRONG_FRAGRANCE_ALLERGENS: Record<string, string> = {
+  isoeugenol: 'isoeugenol',
+  hydroxycitronellal: 'hydroxycitronellal',
+  'butylphenyl methylpropional': 'lilial (butylphenyl methylpropional)',
+  'hydroxyisohexyl 3-cyclohexene carboxaldehyde': 'lyral (HICC)',
+  cinnamal: 'cinnamal',
+  'cinnamyl alcohol': 'cinnamyl alcohol',
+  'evernia prunastri extract': 'oakmoss',
+  'evernia furfuracea extract': 'treemoss',
+};
+export const FRAGRANCE_SOURCES = [SRC.fragrancePrevalence, SRC.euAllergens];
 
 /** The routine severity for a verdict, or none for pairs that are fine. */
 export function severityOf(v: Verdict, rinseOff = false): ConflictSeverity | undefined {

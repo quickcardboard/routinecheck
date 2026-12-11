@@ -85,7 +85,7 @@ export function ConflictSheet({
       </div>
       <h3>Why it matters</h3>
       <p>{conflict.explanation}</p>
-      <h3>{conflict.info ? 'How to use them' : 'How to fix it'}</h3>
+      <h3>{conflict.info ? (conflict.productBId ? 'How to use them' : 'How to use it') : 'How to fix it'}</h3>
       <p className="fix">{conflict.actionableFix}</p>
 
       {swaps.length > 0 && swapTarget && (

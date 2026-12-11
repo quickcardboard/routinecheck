@@ -1,6 +1,6 @@
 import type { SkinAnswers } from '../recommend/skinQuiz';
 import { analyzeHairRoutine, type HairContext } from './hair';
-import { INTERACTIONS, PRODUCT_TIPS, isRinseOff, matching, severityOf, tagsOf } from './interactions';
+import { INTERACTIONS, PRODUCT_TIPS, STRONG_FRAGRANCE_ALLERGENS, isRinseOff, matching, severityOf, tagsOf } from './interactions';
 
 export interface AnalysisContext extends HairContext {
   /** Answers from the skin quiz, if taken. */
@@ -12,6 +12,7 @@ import {
   areaOfSlot,
   CATEGORY_LABEL,
   FACE_BASE_MAKEUP,
+  isHair,
   isMakeup,
   type ActiveGroup,
   type ConflictResult,
@@ -27,6 +28,36 @@ import {
 // interactions.ts: each pair has a verdict (avoid / separate / go slow / tip /
 // fine / good) and an evidence level. Only the first four show in a routine.
 // ---------------------------------------------------------------------------
+
+/**
+ * Sensitive skin (from the skin quiz) + a leave-on product with one of the
+ * strongest fragrance allergens: a usage note, not an issue.
+ */
+function fragranceNotes(routine: Product[], keys: string[], ctx: AnalysisContext): ConflictResult[] {
+  if (!ctx.skin?.sensitive) return [];
+  const out: ConflictResult[] = [];
+  routine.forEach((p, i) => {
+    if (isRinseOff(p)) return;
+    const found = [...new Set(p.rawIngredients.map((n) => STRONG_FRAGRANCE_ALLERGENS[n]).filter(Boolean))];
+    if (!found.length) return;
+    const hair = isHair(p.category);
+    const list = found.length === 1 ? found[0] : `${found.slice(0, -1).join(', ')} and ${found[found.length - 1]}`;
+    out.push({
+      id: `FRAGRANCE:${keys[i]}:`,
+      productAId: keys[i],
+      severity: 'tip',
+      info: true,
+      shortBadge: 'FRAGRANCE ALLERGEN',
+      title: `Strong fragrance allergen in your ${CATEGORY_LABEL[p.category].toLowerCase()}`,
+      explanation:
+        `You said your skin is sensitive. This contains ${list}, ${found.length === 1 ? 'one' : 'among'} of the fragrance ingredients most likely to cause an itchy allergic rash, and it stays on your ${hair ? 'hair, so it reaches your hairline, neck and ears' : 'skin'}.`,
+      actionableFix: hair
+        ? 'Try it for a few days and watch your hairline and neck. If you get an itchy rash, stop and pick a fragrance-free version.'
+        : 'Patch-test it on your jawline or inner arm for a few days first. If you get an itchy rash, stop and pick a fragrance-free version.',
+    });
+  });
+  return out;
+}
 
 const has = (p: Product, groups: ActiveGroup[]) => p.activeGroups.some((g) => groups.includes(g));
 
@@ -110,7 +141,7 @@ export function analyzeRoutine(
   ctx: AnalysisContext = {},
 ): RoutineAnalysis {
   if (areaOfSlot(slot) === 'hair') {
-    const conflicts = analyzeHairRoutine(routine, slot, keys, ctx).sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
+    const conflicts = [...analyzeHairRoutine(routine, slot, keys, ctx), ...fragranceNotes(routine, keys, ctx)].sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
     return { conflicts, compatibilityScore: scoreConflicts(conflicts) };
   }
   const conflicts: ConflictResult[] = [];
@@ -157,6 +188,7 @@ export function analyzeRoutine(
     }
   }
   // ---- Single-product guidance (benzoyl peroxide bleaches fabric, hydroquinone in courses) ----
+  conflicts.push(...fragranceNotes(routine, keys, ctx));
   routine.forEach((p, i) => {
     for (const t of PRODUCT_TIPS) {
       if (!tags[i].has(t.tag) || (t.leaveOnOnly && isRinseOff(p))) continue;

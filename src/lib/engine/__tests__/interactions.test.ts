@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeRoutine } from '../conflictEngine';
 import { buildProduct } from '../parser';
 import { INTERACTIONS, PRODUCT_TIPS, tagsOf } from '../interactions';
-import type { ProductCategory } from '../types';
+import type { Product, ProductCategory } from '../types';
 
 let n = 0;
 const make = (name: string, category: ProductCategory, ingredients: string) =>
@@ -88,5 +88,30 @@ describe('the interaction table', () => {
       expect(r.evidence, r.id).toBe('strong');
       expect(r.sources.length, r.id).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('sensitive-skin fragrance note', () => {
+  const mk = (id: string, category: Product['category'], rawIngredients: string[]) =>
+    ({ id, brand: 'T', name: id, category, baseType: 'water', activeGroups: [], rawIngredients, pillingRiskScore: 0 }) as unknown as Product;
+  const skin = { skinType: 'normal', sensitive: true, concerns: [], experience: 'some', wearsMakeup: true, minimal: false } as never;
+  const notes = (ps: Product[], slot: 'am' | 'wash', s = skin) =>
+    analyzeRoutine(ps, slot, undefined, { skin: s }).conflicts.filter((c) => c.shortBadge === 'FRAGRANCE ALLERGEN');
+
+  it('notes a strong allergen in a leave-on product, only for sensitive skin, at no score cost', () => {
+    const conc = mk('conc', 'foundation_concealer', ['water', 'dimethicone', 'hydroxycitronellal', 'amyl cinnamal']);
+    const n = notes([conc], 'am');
+    expect(n).toHaveLength(1);
+    expect(n[0].info).toBe(true);
+    expect(n[0].explanation).toContain('hydroxycitronellal');
+    expect(notes([conc], 'am', { ...(skin as object), sensitive: false } as never)).toHaveLength(0);
+  });
+
+  it('skips rinse-off products and ordinary fragrance, and covers hair leave-ins', () => {
+    expect(notes([mk('sh', 'shampoo', ['water', 'butylphenyl methylpropional'])], 'wash')).toHaveLength(0);
+    expect(notes([mk('m', 'moisturizer', ['water', 'fragrance', 'linalool'])], 'am')).toHaveLength(0);
+    const li = notes([mk('li', 'leave_in', ['water', 'isoeugenol'])], 'wash');
+    expect(li).toHaveLength(1);
+    expect(li[0].explanation).toContain('hairline');
   });
 });
