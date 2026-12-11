@@ -1,0 +1,6 @@
+{
+  "appId": "com.quickcardboard.routinecheck",
+  "appName": "RoutineCheck",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false }
+}

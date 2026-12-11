@@ -6,6 +6,7 @@
 import type { Worker } from 'tesseract.js';
 import { mergeIngredientLists, scoreIngredientList } from '../engine/parser';
 import { paddleRead, paddleThreads } from './paddle';
+import { hasNativeReader, nativeRead } from './native';
 
 export type OcrLang = 'eng' | 'kor' | 'jpn';
 export const OCR_LANG_LABEL: Record<OcrLang, string> = { eng: 'EN', kor: '한국어', jpn: '日本語' };
@@ -343,17 +344,38 @@ export interface PhotoResult {
  * modes, merged. Stops early once the list is solid, and always within the
  * time budget, so the user is never left waiting.
  */
-export async function analyzePhoto(
-  source: CanvasImageSource & { width: number; height: number },
-  opts: {
-    langs: OcrLang[];
-    crop?: { x: number; y: number; w: number; h: number };
-    budgetMs?: number;
-    parse: (text: string, lang: OcrLang) => string[];
-    onProgress?: (list: string[], step: number, steps: number) => void;
-    isCancelled?: () => boolean;
-  },
-): Promise<PhotoResult> {
+type AnalyzeOptions = {
+  langs: OcrLang[];
+  crop?: { x: number; y: number; w: number; h: number };
+  budgetMs?: number;
+  parse: (text: string, lang: OcrLang) => string[];
+  onProgress?: (list: string[], step: number, steps: number) => void;
+  isCancelled?: () => boolean;
+};
+
+export async function analyzePhoto(source: CanvasImageSource & { width: number; height: number }, opts: AnalyzeOptions): Promise<PhotoResult> {
+  if (!hasNativeReader()) return analyzePhotoWeb(source, opts);
+  // Android app: the phone's own reader first. It is usually enough; a short
+  // read falls back to the in-browser readers and the two are merged.
+  let native: PhotoResult | undefined;
+  try {
+    for (const r of await nativeRead(source, opts.crop, opts.langs)) {
+      const list = opts.parse(r.text, r.lang);
+      const lang: OcrLang = r.lang === 'eng' ? 'eng' : scriptLang(r.text) === r.lang ? r.lang : 'eng';
+      if (!native || scoreIngredientList(list).known > scoreIngredientList(native.list).known) native = { list, lang, text: r.text };
+    }
+  } catch {
+    // Reader unavailable: the in-browser readers below still work.
+  }
+  if (native) opts.onProgress?.(native.list, 1, 2);
+  if (opts.isCancelled?.() || (native && scoreIngredientList(native.list).good)) return native ?? { list: [], lang: opts.langs[0] };
+  const web = await analyzePhotoWeb(source, opts);
+  if (!native?.list.length) return web;
+  const [a, b] = [native, web].sort((x, y) => scoreIngredientList(y.list).known - scoreIngredientList(x.list).known);
+  return { ...a, list: mergeIngredientLists(a.list, b.list), text: native.text };
+}
+
+async function analyzePhotoWeb(source: CanvasImageSource & { width: number; height: number }, opts: AnalyzeOptions): Promise<PhotoResult> {
   const start = Date.now();
   const budget = opts.budgetMs ?? 25000;
   const passes: { binarize: boolean; mode: OcrMode; width: number }[] = [

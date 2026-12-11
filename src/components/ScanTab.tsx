@@ -5,6 +5,7 @@ import { FlashlightIcon, ImageIcon } from './icons';
 import type { Product, ProductCategory } from '../lib/engine/types';
 import { lookupBarcode } from '../lib/scan/barcode';
 import { prewarmPaddle } from '../lib/scan/paddle';
+import { hasNativeReader, nativeRead } from '../lib/scan/native';
 import {
   OCR_LANG_LABEL,
   analyzePhoto,
@@ -57,6 +58,9 @@ const dropNoise = (list: string[]) => {
   // Merged reads can each run on past the list: trim what follows the last real name.
   return trimTrailingJunk(kept);
 };
+/** The Android app reads labels with the phone's own reader. Offered on Android browsers only. */
+const APK_URL = 'https://github.com/quickcardboard/routinecheck/releases/download/android/RoutineCheck.apk';
+const OFFER_APP = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent) && !hasNativeReader();
 const parseFor = (text: string, lang: OcrLang) => forLang(parseIngredientList(text, { fuzzy: true }), lang);
 const TRANSLATED: Record<OcrLang, ScanDraft['translatedFrom']> = { eng: undefined, kor: 'Korean', jpn: 'Japanese' };
 const CHOICE_KEY = 'routinecheck:ocrLang';
@@ -227,8 +231,11 @@ export function ScanTab({
 
   useEffect(() => {
     cancelledRef.current = false;
-    prewarmOcr(); // load the OCR engines while the camera starts
-    prewarmPaddle();
+    // Load the OCR engines while the camera starts (the Android app has its own).
+    if (!hasNativeReader()) {
+      prewarmOcr();
+      prewarmPaddle();
+    }
     let stopBarcode: (() => void) | undefined;
 
     const handleBarcode = async (code: string) => {
@@ -340,7 +347,8 @@ export function ScanTab({
         const sharp = sharpness(video, video.videoWidth, video.videoHeight);
         peak = Math.max(peak, sharp);
         try {
-          text = await recognizeCanvas(preprocess(video, video.videoWidth, video.videoHeight, CROP, 1400), 'sparse', frameLang);
+          const frame = preprocess(video, video.videoWidth, video.videoHeight, CROP, 1400);
+          text = hasNativeReader() ? (await nativeRead(frame, undefined, [frameLang]))[0]?.text ?? '' : await recognizeCanvas(frame, 'sparse', frameLang);
         } catch {
           setPhaseBoth('error');
           return;
@@ -461,6 +469,11 @@ export function ScanTab({
           <strong>Couldn’t read this label</strong>
           <span>Fill the frame with just the ingredient list, avoid glare (tilt the product slightly), then try again. You can also pick the label language above, or paste the list instead.</span>
           <button className="btn btn-primary block" onClick={retake}>Try again</button>
+          {OFFER_APP && (
+            <span>
+              On Android? <a href={APK_URL}>The app</a> reads labels faster and more accurately.
+            </span>
+          )}
           {failNote && <small className="fail-note">Details for support: {failNote}</small>}
         </div>
       )}
@@ -497,6 +510,11 @@ export function ScanTab({
         )}
       </div>
       <p className="tiny muted center">Everything is read on your phone. Nothing is uploaded.</p>
+      {OFFER_APP && (
+        <p className="tiny center app-offer">
+          <a href={APK_URL}>Get the Android app</a> for faster, more accurate label scans.
+        </p>
+      )}
     </div>
   );
 }

@@ -1,0 +1,53 @@
+name: Android app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      # Vite also emits a copy of the ONNX engine that is never loaded (the
+      # reader loads the one in ort/): keep 12 MB out of the APK.
+      - run: rm -f android/app/src/main/assets/public/assets/ort-wasm-*.wasm
+      - name: Build the APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../RoutineCheck.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RoutineCheck-apk
+          path: RoutineCheck.apk
+      # The website links to this file: releases/download/android/RoutineCheck.apk
+      - name: Publish to the "android" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --target "$GITHUB_SHA" --title "Android app" --notes "Latest Android build of RoutineCheck. Download RoutineCheck.apk on your phone and open it to install."
+          gh release upload android RoutineCheck.apk --clobber
