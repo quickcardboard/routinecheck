@@ -54,17 +54,30 @@ export function loadPaddle(): Promise<Engine> {
 }
 
 export const paddleReady = () => ready;
+/** Timings of the last read, for benchmarking. */
+export const paddleStats = { detMs: 0, recMs: 0, boxes: 0, kept: 0 };
 export const prewarmPaddle = () => void loadPaddle().catch(() => {});
 
 type Crop = { x: number; y: number; w: number; h: number };
 type Source = CanvasImageSource & { width: number; height: number };
 
-// Longest side fed to the detector (small images are scaled up to it). The
-// detector needs ~380 MB at 1600 px, more than many phone browsers allow, so
-// phones start lower and fall back further if memory still runs out.
+// Detail the detector sees: the photo's longest side is scaled to this.
+// Close-ups read best at 1280 (finer detail breaks big text apart); small
+// print, as on a whole bottle, needs 1920-2560. The reader does both and
+// merges them: on 40 real label photos that found 52.8% of the ingredients
+// (1280 alone 38.6%, 2560 alone 48.3%) and 93% on close-ups. Detector memory
+// grows with the pixel count (~380 MB at 1600×1200, more than many phone
+// browsers allow), so a tall photo is split into overlapping bands of at
+// most DET_AREA pixels. On one thread there's only time for the fine read
+// (1920): 59.5% overall, still faster than the old single 1280 read.
 const MOBILE = typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-const DET_LIMITS = MOBILE ? [1280, 960] : [1600, 1120];
-const SRC_LIMIT = 2400; // longest side kept for reading the lines
+const THREADS = typeof self !== 'undefined' && self.crossOriginIsolated && (navigator.hardwareConcurrency || 1) > 1;
+const DET_LONG = THREADS ? [2560, 1920, 1280] : [1920, 1280, 960];
+const COARSE = [1280, 960];
+/** Several threads: fast enough to read every photo twice (coarse and fine). */
+export const paddleThreads = () => THREADS;
+const DET_AREA = MOBILE ? 1280 * 960 : 1600 * 1200;
+const SRC_LIMIT = THREADS ? 4096 : 2400; // longest side kept for reading the lines
 
 function toCanvas(source: Source, crop: Crop = { x: 0, y: 0, w: 1, h: 1 }, limit: number): HTMLCanvasElement {
   const sx = Math.round(source.width * crop.x);
@@ -202,6 +215,36 @@ async function detect(e: Engine, src: HTMLCanvasElement, limit: number): Promise
   return boxes;
 }
 
+/**
+ * Detect at `long` px on the longest side, in horizontal bands when the whole
+ * image would exceed DET_AREA. Bands overlap by more than a text line, and
+ * each keeps only the lines whose centre falls in its own part, so a line on
+ * a seam is read once, whole.
+ */
+async function detectBanded(e: Engine, src: HTMLCanvasElement, long: number): Promise<Box[]> {
+  const scale = Math.min(2.5, long / Math.max(src.width, src.height));
+  const area = src.width * src.height * scale * scale;
+  if (area <= DET_AREA) return detect(e, src, long);
+  const n = Math.ceil(area / (DET_AREA * 0.85));
+  const overlap = Math.round(96 / scale); // in source px: taller than any text line at this scale
+  const step = Math.ceil(src.height / n);
+  const out: Box[] = [];
+  for (let k = 0; k < n; k++) {
+    const y0 = Math.max(0, k * step - overlap);
+    const y1 = Math.min(src.height, (k + 1) * step + overlap);
+    const band = document.createElement('canvas');
+    band.width = src.width;
+    band.height = y1 - y0;
+    band.getContext('2d')!.drawImage(src, 0, y0, src.width, y1 - y0, 0, 0, src.width, y1 - y0);
+    const boxes = await detect(e, band, scale * Math.max(band.width, band.height));
+    for (const b of boxes) {
+      const cy = b.cy + y0;
+      if (cy >= k * step && cy < (k + 1) * step) out.push({ ...b, cy });
+    }
+  }
+  return out;
+}
+
 /** Recognize one line: rotate it level, scale to 48 px high, greedy CTC decode. */
 async function recognize(e: Engine, src: HTMLCanvasElement, b: Box): Promise<{ text: string; conf: number }> {
   let { w, h, angle } = b;
@@ -255,25 +298,29 @@ async function recognize(e: Engine, src: HTMLCanvasElement, b: Box): Promise<{ t
  * reading order, one per line, so the ingredient parser can treat it like any
  * other OCR text.
  */
-export async function paddleRead(source: Source, crop?: Crop, isCancelled?: () => boolean): Promise<string> {
+export async function paddleRead(source: Source, crop?: Crop, isCancelled?: () => boolean, fine = false): Promise<string> {
   const e = await loadPaddle();
   const src = toCanvas(source, crop, SRC_LIMIT);
   let boxes: Box[] = [];
-  for (const [i, limit] of DET_LIMITS.entries()) {
+  const t0 = performance.now();
+  const limits = fine ? DET_LONG : COARSE;
+  for (const [i, long] of limits.entries()) {
     try {
-      boxes = await detect(e, src, limit);
+      boxes = await detectBanded(e, src, long);
       break;
     } catch (err) {
-      if (i === DET_LIMITS.length - 1) throw err;
+      if (i === limits.length - 1) throw err;
     }
   }
   const lines: { cy: number; h: number; parts: { x: number; text: string }[] }[] = [];
   const read: { b: Box; text: string }[] = [];
+  const t1 = performance.now();
   for (const b of boxes) {
     if (isCancelled?.()) break;
     const { text, conf } = await recognize(e, src, b);
     if (text.trim() && conf > 0.5) read.push({ b, text });
   }
+  Object.assign(paddleStats, { detMs: t1 - t0, recMs: performance.now() - t1, boxes: boxes.length, kept: read.length });
   read.sort((a, z) => a.b.cy - z.b.cy);
   for (const { b, text } of read) {
     const line = lines.find((l) => Math.abs(l.cy - b.cy) < Math.min(l.h, b.h) * 0.5);

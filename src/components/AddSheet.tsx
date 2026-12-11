@@ -241,7 +241,7 @@ function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; 
           <img src={draft.photoUrl} alt="The label photo that was read" />
         </details>
       ) : (
-        draft.imageUrl && <img src={draft.imageUrl} alt="" className="review-img" />
+        draft.imageUrl && <img src={draft.imageUrl} alt="" className="review-img" crossOrigin="anonymous" />
       )}
       {draft.photoUrl && (
         <p className="tiny muted">Scanning can miss or misread names on glossy or curved labels. Open your photo above and add anything missing to the list.</p>

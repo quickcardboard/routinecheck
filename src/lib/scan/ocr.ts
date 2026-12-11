@@ -5,7 +5,7 @@
  */
 import type { Worker } from 'tesseract.js';
 import { mergeIngredientLists, scoreIngredientList } from '../engine/parser';
-import { paddleRead } from './paddle';
+import { paddleRead, paddleThreads } from './paddle';
 
 export type OcrLang = 'eng' | 'kor' | 'jpn';
 export const OCR_LANG_LABEL: Record<OcrLang, string> = { eng: 'EN', kor: '한국어', jpn: '日本語' };
@@ -324,6 +324,9 @@ export function scriptLang(text: string): OcrLang {
   return 'eng';
 }
 
+/** Timings of the last analyzePhoto, for benchmarking. */
+export const scanStats = { paddleMs: 0, tessMs: 0, tessPasses: 0, paddleList: [] as string[], passLists: [] as { ms: number; list: string[] }[] };
+
 export interface PhotoResult {
   list: string[];
   lang: OcrLang;
@@ -359,14 +362,27 @@ export async function analyzePhoto(
   // curved packaging well. Tesseract passes follow only if it falls short
   // (and for Korean, which this PaddleOCR model doesn't read).
   const usePaddle = opts.langs.some((l) => l !== 'kor');
-  const steps = passes.length * opts.langs.length + (usePaddle ? 1 : 0);
+  const steps = opts.langs.reduce((n, l) => n + (l === 'kor' ? passes.length : 2), 0) + (usePaddle ? 1 : 0);
   let best: PhotoResult = { list: [], lang: opts.langs[0] };
+  let langs = opts.langs;
   let step = 0;
+  Object.assign(scanStats, { paddleMs: 0, tessMs: 0, tessPasses: 0, paddleList: [], passLists: [] });
   if (usePaddle) {
     try {
-      const text = await paddleRead(source, opts.crop, opts.isCancelled);
+      const tp = performance.now();
+      // Coarse read for big print, fine read for small print, merged.
+      const coarse = paddleThreads() ? await paddleRead(source, opts.crop, opts.isCancelled) : '';
+      const fineText = opts.isCancelled?.() ? '' : await paddleRead(source, opts.crop, opts.isCancelled, true);
+      const text = `${coarse}\n${fineText}`;
+      scanStats.paddleMs = performance.now() - tp;
+      // The main reader prints Asian characters (even garbled ones) on Korean
+      // and Japanese labels. None at all: Korean/Japanese passes would only
+      // spend seconds on an English label it couldn't read.
+      if (opts.langs.length > 1 && !/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text))
+        langs = langs.filter((l) => l === 'eng');
       const lang: OcrLang = scriptLang(text) === 'jpn' ? 'jpn' : 'eng';
-      best = { list: opts.parse(text, lang), lang };
+      best = { list: mergeIngredientLists(opts.parse(coarse, lang), opts.parse(fineText, lang)), lang };
+      scanStats.paddleList = best.list;
       step++;
       opts.onProgress?.(best.list, step, steps);
       // A long, clean read is final; a short one may have missed small print, so
@@ -379,13 +395,21 @@ export async function analyzePhoto(
     }
   }
   const note = best.note;
-  for (const lang of opts.langs) {
+  for (const lang of langs) {
     let merged: string[] = lang === best.lang ? best.list : [];
     let quiet = 0;
-    for (const [n, p] of passes.entries()) {
+    // Measured on 40 real label photos: after the main reader, two Latin
+    // passes catch nearly everything the four do (55.3% vs 55.5% of
+    // ingredients) in under half the time. Korean has no main-reader pass, so
+    // it keeps all four.
+    const maxPasses = lang === 'kor' ? passes.length : 2;
+    for (const [n, p] of passes.slice(0, maxPasses).entries()) {
       if (opts.isCancelled?.() || Date.now() - start > budget) return best;
+      const tt = performance.now();
       const canvas = preprocess(source, source.width, source.height, opts.crop, p.width, p.binarize);
       const text = await recognizeCanvas(canvas, p.mode, lang);
+      scanStats.tessMs += performance.now() - tt;
+      scanStats.tessPasses++;
       // The Korean/Japanese models read Latin letters too: an English label
       // read with them is still English (no "translated from Korean").
       const label = lang === 'eng' ? 'eng' : scriptLang(text) === lang ? lang : 'eng';
@@ -396,9 +420,10 @@ export async function analyzePhoto(
       step++;
       if (scoreIngredientList(merged).known > scoreIngredientList(best.list).known) best = { list: merged, lang: label, note };
       opts.onProgress?.(best.list, step, steps);
+      scanStats.passLists.push({ ms: Date.now() - start, list: best.list.slice() });
       const { known, good } = scoreIngredientList(merged);
       if (good && quiet >= 1 && n >= 1) return best; // solid and nothing new
-      if (n === 1 && known < 2 && opts.langs.length > 1) break; // wrong language: try the next one
+      if (n === 1 && known < 2 && langs.length > 1) break; // wrong language: try the next one
     }
     if (scoreIngredientList(best.list).good) return best;
   }
