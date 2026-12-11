@@ -456,7 +456,11 @@ label.btn { cursor: pointer; }
 .results-h { list-style: none; margin: 12px 2px 4px; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--rosegold); }
 
 /* ---------- Photo capture ---------- */
-.viewfinder .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.viewfinder .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; }
+.viewfinder .still.shown { visibility: visible; animation: shutter .35s ease-out; }
+/* A quick white flash when the photo is taken, like a camera. */
+@keyframes shutter { from { filter: brightness(2.2); } to { filter: none; } }
+@media (prefers-reduced-motion: reduce) { .viewfinder .still.shown { animation: none; } }
 .shutter {
   position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%);
   width: 58px; height: 58px; border-radius: 50%; border: 4px solid rgba(255,255,255,.9);

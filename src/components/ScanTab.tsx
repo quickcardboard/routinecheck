@@ -116,6 +116,11 @@ export function ScanTab({
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [torch, setTorch] = useState<boolean | null>(null);
   const [uploading, setUploading] = useState(false);
+  /** The shot is being taken: the phone must stay still a moment longer. */
+  const [holding, setHolding] = useState(false);
+  /** The photo being read, drawn over the camera the moment it's taken (no wait for the JPEG). */
+  const stillRef = useRef<HTMLCanvasElement>(null);
+  const [frozen, setFrozen] = useState(false);
   const [loopRun, setLoopRun] = useState(0);
 
   const finish = (d: ScanDraft) => {
@@ -134,6 +139,15 @@ export function ScanTab({
     const my = ++genRef.current;
     const stale = () => cancelledRef.current || genRef.current !== my;
     shootingRef.current = true;
+    // Show the photo right away, over the live camera, so it's clear the phone can move.
+    const still = stillRef.current;
+    if (still) {
+      still.width = bitmap.width;
+      still.height = bitmap.height;
+      still.getContext('2d')!.drawImage(bitmap, 0, 0);
+    }
+    setFrozen(true);
+    setHolding(false);
     setPhaseBoth('analyzing');
     setFound([]);
     setProgress(null);
@@ -184,10 +198,11 @@ export function ScanTab({
     }
     if (!video || shootingRef.current || doneRef.current || !video.videoWidth) return;
     shootingRef.current = true;
+    setHolding(true);
     // No vibration before the shot: it shakes the phone. Frames from just
     // before the tap are used, so the tap itself can't blur the photo.
     const bitmap = await capturePhoto(video, streamRef.current?.getVideoTracks()[0], keeperRef.current ?? undefined);
-    navigator.vibrate?.(40);
+    navigator.vibrate?.(40); // the shot is done: you can move
     await readPhoto(bitmap, CROP);
   };
 
@@ -197,6 +212,8 @@ export function ScanTab({
     setManual(true);
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     setPhotoUrl(null);
+    setFrozen(false);
+    setHolding(false);
     setFound([]);
     setProgress(null);
     shootingRef.current = false;
@@ -390,9 +407,10 @@ export function ScanTab({
   };
 
   const status = (() => {
+    if (holding) return 'Hold still…';
     if (phase === 'analyzing') {
       const n = found.length ? ` · ${found.length} ingredient${found.length > 1 ? 's' : ''} so far` : '';
-      return `Reading the photo${progress ? ` (pass ${progress.step} of ${progress.steps})` : '…'}${n}`;
+      return `Photo taken. You can move your phone. Reading the label…${n}`;
     }
     if (barcode?.status === 'looking') return `Barcode ${barcode.code} found — looking it up…`;
     if (barcode?.status === 'missing') return 'Not in the database yet — turn to the ingredient list';
@@ -412,7 +430,7 @@ export function ScanTab({
       {phase !== 'error' && (
         <div className="viewfinder tall">
           <video ref={videoRef} playsInline muted />
-          {photoUrl && <img className="still" src={photoUrl} alt="The photo being read" />}
+          <canvas ref={stillRef} className={`still ${frozen ? 'shown' : ''}`} role="img" aria-label="The photo being read" aria-hidden={!frozen} />
           <div className="guide">
             <span className="corner tl" />
             <span className="corner tr" />
