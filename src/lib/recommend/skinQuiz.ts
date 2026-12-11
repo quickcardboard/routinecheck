@@ -1,0 +1,244 @@
+import { seedById } from '../../data/seedProducts';
+import { CATEGORY_LABEL, type Product, type ProductCategory } from '../engine/types';
+
+export type SkinType = 'oily' | 'dry' | 'combination' | 'normal';
+export type SkinConcern =
+  | 'acne'
+  | 'dark_spots'
+  | 'aging'
+  | 'redness'
+  | 'texture'
+  | 'pores'
+  | 'dullness'
+  | 'dehydrated';
+export type Experience = 'beginner' | 'some' | 'experienced';
+
+export interface SkinAnswers {
+  skinType: SkinType;
+  sensitive: boolean;
+  concerns: SkinConcern[];
+  experience: Experience;
+  wearsMakeup: boolean;
+  minimal: boolean;
+}
+
+export interface RecommendedStep {
+  category: ProductCategory;
+  label: string;
+  lookFor: string;
+  avoid?: string;
+  frequency?: string;
+  productId: string;
+}
+
+export interface SkinRecommendation {
+  am: RecommendedStep[];
+  pm: RecommendedStep[];
+  notes: string[];
+}
+
+export const SKIN_QUESTIONS = {
+  skinType: {
+    q: 'By midday, your skin usually feels…',
+    options: [
+      { value: 'oily', label: 'Shiny all over', emoji: '✨' },
+      { value: 'combination', label: 'Shiny T-zone, normal/dry cheeks', emoji: '🌗' },
+      { value: 'dry', label: 'Tight, flaky or rough', emoji: '🏜️' },
+      { value: 'normal', label: 'Comfortable, not shiny', emoji: '😌' },
+    ],
+  },
+  sensitive: {
+    q: 'Does your skin often sting, burn or turn red from new products?',
+    options: [
+      { value: true, label: 'Yes, it’s sensitive', emoji: '🥀' },
+      { value: false, label: 'Rarely', emoji: '💪' },
+    ],
+  },
+  concerns: {
+    q: 'What do you want to work on? (pick up to 3)',
+    options: [
+      { value: 'acne', label: 'Breakouts', emoji: '🔴' },
+      { value: 'dark_spots', label: 'Dark spots / marks', emoji: '🟤' },
+      { value: 'aging', label: 'Fine lines', emoji: '⏳' },
+      { value: 'redness', label: 'Redness', emoji: '🌹' },
+      { value: 'texture', label: 'Bumpy texture', emoji: '🧱' },
+      { value: 'pores', label: 'Large pores', emoji: '🔍' },
+      { value: 'dullness', label: 'Dullness', emoji: '🌫️' },
+      { value: 'dehydrated', label: 'Dehydration', emoji: '💧' },
+    ],
+  },
+  experience: {
+    q: 'How familiar are you with actives (retinol, acids)?',
+    options: [
+      { value: 'beginner', label: 'New to them', emoji: '🌱' },
+      { value: 'some', label: 'Tried a few', emoji: '🌿' },
+      { value: 'experienced', label: 'Use them regularly', emoji: '🌳' },
+    ],
+  },
+  wearsMakeup: {
+    q: 'Do you wear foundation or skin tint most days?',
+    options: [
+      { value: true, label: 'Yes', emoji: '💄' },
+      { value: false, label: 'No', emoji: '🙅' },
+    ],
+  },
+  minimal: {
+    q: 'How many steps do you want?',
+    options: [
+      { value: true, label: 'Keep it minimal', emoji: '⚡' },
+      { value: false, label: 'Full routine', emoji: '🧴' },
+    ],
+  },
+} as const;
+
+const step = (
+  productId: string,
+  lookFor: string,
+  extra: Partial<Pick<RecommendedStep, 'avoid' | 'frequency' | 'label'>> = {},
+): RecommendedStep => {
+  const p = seedById(productId) as Product;
+  return { category: p.category, label: extra.label ?? CATEGORY_LABEL[p.category], lookFor, productId, ...extra };
+};
+
+/**
+ * Deterministic routine builder. Design principle: at most ONE strong active
+ * per routine, retinoids/acids only at night, SPF every morning, sunscreen
+ * base matched to makeup base to avoid pilling.
+ */
+export function recommendSkinRoutine(a: SkinAnswers): SkinRecommendation {
+  const has = (c: SkinConcern) => a.concerns.includes(c);
+  const dryish = a.skinType === 'dry' || has('dehydrated');
+  const oilyish = a.skinType === 'oily' || a.skinType === 'combination';
+  const notes: string[] = [];
+  const am: RecommendedStep[] = [];
+  const pm: RecommendedStep[] = [];
+
+  // ---------- Cleanser ----------
+  const cleanser =
+    a.sensitive || a.skinType === 'dry'
+      ? step('cream-cleanser', 'Creamy, fragrance-free, non-foaming. Ceramides or glycerin.', {
+          avoid: 'Sulfates (SLS), strong fragrance, scrubs.',
+        })
+      : has('acne') && oilyish
+        ? step('bha-cleanser', 'Salicylic acid (BHA) cleanser to keep pores clear.', {
+            avoid: 'Harsh scrubs and alcohol-heavy toners.',
+          })
+        : step('gel-cleanser', 'Gentle gel cleanser, pH-balanced, low fragrance.', {
+            avoid: 'Sulfates (SLS) that leave skin squeaky-tight.',
+          });
+
+  // ---------- Moisturizer & sunscreen ----------
+  const moisturizer =
+    dryish || a.sensitive || has('redness')
+      ? step('barrier-cream', 'Ceramides, cholesterol, glycerin — barrier-repairing cream.')
+      : step('gel-cream', 'Lightweight, oil-free gel cream. Niacinamide is a bonus.');
+
+  const sunscreen =
+    a.sensitive || has('redness')
+      ? step('mineral-spf', 'Broad-spectrum SPF 30+ with zinc oxide (gentlest on reactive skin).')
+      : a.wearsMakeup && oilyish
+        ? step('silicone-spf', 'Broad-spectrum SPF 30+ with a matte, silicone finish that grips makeup.')
+        : step('chemical-spf', 'Broad-spectrum SPF 30+, lightweight fluid — something you’ll wear daily.');
+
+  // ---------- AM treatment (antioxidant / soothing) ----------
+  let amSerum: RecommendedStep | null = null;
+  if (has('dark_spots') || has('dullness') || has('aging')) {
+    amSerum =
+      a.sensitive || a.experience === 'beginner'
+        ? step('vitc-gentle', 'Gentle vitamin C derivative (sodium ascorbyl phosphate) for brightening.')
+        : step('vitc-serum', 'L-Ascorbic Acid 10–20% with vitamin E + ferulic acid.', {
+            avoid: 'Using it in the same routine as copper peptides.',
+          });
+  } else if (has('acne') || has('pores') || oilyish) {
+    amSerum = step('niacinamide-serum', 'Niacinamide 5–10% for oil control and pores.');
+  } else if (dryish) {
+    // A hydrating essence rather than a gel-heavy HA serum: fewer film-formers
+    // means less pilling under sunscreen and makeup.
+    amSerum = step('hydrating-toner', 'Hydrating essence on damp skin (glycerin, panthenol, a little HA).');
+  }
+
+  am.push(cleanser);
+  if (amSerum && !a.minimal) am.push(amSerum);
+  am.push(moisturizer);
+  am.push(sunscreen);
+
+  // ---------- Makeup: match base to sunscreen ----------
+  if (a.wearsMakeup) {
+    const spfBase = seedById(sunscreen.productId)!.baseType;
+    if (spfBase === 'silicone') {
+      if (!a.minimal) am.push(step('silicone-primer', 'Silicone primer — matches your silicone sunscreen.', { label: 'Primer (optional)' }));
+      am.push(step('silicone-foundation', 'Silicone-based foundation (dimethicone / cyclopentasiloxane near the top) to avoid pilling over your SPF.'));
+      notes.push('Your sunscreen is silicone-based, so we matched silicone makeup on top — water-based makeup is the #1 cause of pilling over silicone SPF.');
+    } else {
+      am.push(step('water-foundation', 'Water-based skin tint (water first, no silicones in the top 5). Let SPF set 2 minutes first.'));
+    }
+  }
+
+  // ---------- PM: one primary active ----------
+  let primary: RecommendedStep | null = null;
+  let alternate: RecommendedStep | null = null;
+  const beginnerFreq = '2–3 nights a week to start; increase slowly.';
+
+  if (has('redness') || (a.sensitive && (has('acne') || has('dark_spots')))) {
+    primary = step('azelaic-cream', 'Azelaic acid 10% — calms redness, fades marks, gentle on breakouts.', {
+      frequency: a.sensitive ? 'Every other night to start.' : 'Nightly.',
+    });
+  } else if (has('aging') || (has('acne') && a.experience !== 'beginner') || (has('texture') && a.experience === 'experienced')) {
+    primary = step('retinol-serum', 'Retinol 0.2–0.5% (or retinal) — the gold standard for lines, texture and clogged pores.', {
+      frequency: a.experience === 'experienced' ? 'Most nights, as tolerated.' : beginnerFreq,
+      avoid: 'Using acids or benzoyl peroxide on the same night.',
+    });
+    if ((has('texture') || has('pores') || has('acne')) && a.experience !== 'beginner' && !a.sensitive) {
+      alternate = step(has('acne') || has('pores') ? 'bha-liquid' : 'glycolic-toner',
+        has('acne') || has('pores') ? 'BHA (salicylic acid) 2% — clears inside pores.' : 'Glycolic acid toner for smoother texture.',
+        { frequency: 'On non-retinol nights only (1–2× a week).', label: 'Exfoliant (alternate nights)' });
+    }
+  } else if (has('acne') || has('pores')) {
+    primary = step('bha-liquid', 'BHA (salicylic acid) 2% — unclogs pores and calms breakouts.', {
+      frequency: a.experience === 'beginner' ? beginnerFreq : 'Every other night.',
+    });
+  } else if (has('texture') || has('dullness')) {
+    primary = a.sensitive
+      ? step('vitc-gentle', 'Gentle vitamin C derivative for glow without exfoliating.')
+      : step('glycolic-toner', 'Glycolic or lactic acid toner for smoother, brighter skin.', {
+          frequency: a.experience === 'beginner' ? '2 nights a week.' : '2–3 nights a week.',
+        });
+  } else if (has('dark_spots')) {
+    primary = step('azelaic-cream', 'Azelaic acid 10% to fade dark marks.');
+  }
+
+  // A BHA cleanser is fine in the AM but would stack with a PM retinoid.
+  const pmCleanser =
+    primary?.productId === 'retinol-serum' && cleanser.productId === 'bha-cleanser'
+      ? step('gel-cleanser', 'Gentle gel cleanser at night (no acids on retinol nights).')
+      : cleanser;
+  const pmClean = a.wearsMakeup
+    ? [
+        step('cleansing-oil', 'Cleansing oil or balm to melt sunscreen and makeup.', { label: 'First cleanse' }),
+        { ...pmCleanser, label: 'Second cleanse' },
+      ]
+    : [pmCleanser];
+  pm.push(...pmClean);
+  if (dryish && !a.minimal) pm.push(step('hydrating-toner', 'Hydrating essence on damp skin (panthenol, glycerin).'));
+  if (primary) pm.push(primary);
+  if (alternate && !a.minimal) pm.push(alternate);
+  if (dryish && !a.minimal && !primary) pm.push(step('ha-serum', 'Hyaluronic acid serum on damp skin.'));
+  if (a.skinType === 'dry' && !a.minimal) pm.push(step('squalane-oil', 'A few drops of squalane, pressed in before your cream.', { label: 'Face oil (optional)' }));
+  pm.push(dryish || a.sensitive ? step('barrier-cream', 'Richer barrier cream at night.') : moisturizer);
+
+  if (alternate) notes.push('Your PM includes two exfoliating actives: use them on DIFFERENT nights (skin cycling), never together.');
+  if (a.experience === 'beginner' && primary) notes.push('Start one new product at a time, 2 weeks apart, so you know what your skin reacts to.');
+  if (a.sensitive) notes.push('Patch-test new products on your jawline for 3 days before using them on your whole face.');
+  notes.push('Sunscreen every morning — even when it’s cloudy — is what makes every other step pay off.');
+
+  return { am, pm, notes };
+}
+
+/** Builds the concrete routine arrays used by the canvas (one active per night). */
+export function recommendationToRoutine(rec: SkinRecommendation): { am: string[]; pm: string[] } {
+  const isAlternate = (s: RecommendedStep) => s.label.includes('alternate');
+  return {
+    am: rec.am.map((s) => s.productId),
+    pm: rec.pm.filter((s) => !isAlternate(s)).map((s) => s.productId),
+  };
+}

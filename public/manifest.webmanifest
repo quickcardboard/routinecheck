@@ -1,0 +1,9 @@
+{
+  "name": "RoutineCheck",
+  "short_name": "RoutineCheck",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fff5f7",
+  "theme_color": "#fff5f7",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
