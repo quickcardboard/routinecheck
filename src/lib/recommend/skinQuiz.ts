@@ -97,7 +97,8 @@ const step = (
   extra: Partial<Pick<RecommendedStep, 'avoid' | 'frequency' | 'label'>> = {},
 ): RecommendedStep => {
   const p = seedById(productId) as Product;
-  return { category: p.category, label: extra.label ?? CATEGORY_LABEL[p.category], lookFor, productId, ...extra };
+  const label = extra.label ?? (p.category === 'serum_water' ? 'Serum' : CATEGORY_LABEL[p.category]);
+  return { category: p.category, lookFor, productId, ...extra, label };
 };
 
 /**

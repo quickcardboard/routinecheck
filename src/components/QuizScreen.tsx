@@ -1,0 +1,188 @@
+import { useState } from 'react';
+import { seedById } from '../data/seedProducts';
+import { HAIR_QUESTIONS, recommendHairRoutine, type HairAnswers } from '../lib/recommend/hairQuiz';
+import {
+  SKIN_QUESTIONS,
+  recommendSkinRoutine,
+  recommendationToRoutine,
+  type SkinAnswers,
+  type RecommendedStep,
+} from '../lib/recommend/skinQuiz';
+import type { RoutineStore } from '../lib/store';
+import { BaseBadge } from './ui';
+
+type Kind = 'skin' | 'hair';
+type Question = { q: string; options: readonly { value: unknown; label: string; emoji: string }[] };
+type AnyAnswers = Record<string, unknown>;
+
+const MULTI = new Set(['concerns']);
+const MAX_MULTI: Record<Kind, number> = { skin: 3, hair: 6 };
+
+function Stepper({
+  kind,
+  questions,
+  onDone,
+}: {
+  kind: Kind;
+  questions: Record<string, Question>;
+  onDone: (a: AnyAnswers) => void;
+}) {
+  const keys = Object.keys(questions);
+  const [i, setI] = useState(0);
+  const [answers, setAnswers] = useState<AnyAnswers>({ concerns: [] });
+  const key = keys[i];
+  const q = questions[key];
+  const multi = MULTI.has(key);
+  const selected = (answers[key] ?? []) as unknown[];
+
+  const next = (a: AnyAnswers) => (i + 1 < keys.length ? setI(i + 1) : onDone(a));
+
+  return (
+    <div className="quiz">
+      <div className="quiz-progress">
+        {keys.map((k, n) => (
+          <span key={k} className={n <= i ? 'on' : ''} />
+        ))}
+      </div>
+      <p className="quiz-count">Question {i + 1} of {keys.length}</p>
+      <h2 className="quiz-q">{q.q}</h2>
+      <div className={`quiz-options ${q.options.length > 4 ? 'grid' : ''}`}>
+        {q.options.map((o) => {
+          const isOn = multi ? selected.includes(o.value) : answers[key] === o.value;
+          return (
+            <button
+              key={String(o.value)}
+              className={`quiz-option ${isOn ? 'on' : ''}`}
+              onClick={() => {
+                if (multi) {
+                  const list = isOn ? selected.filter((v) => v !== o.value) : [...selected, o.value].slice(-MAX_MULTI[kind]);
+                  setAnswers({ ...answers, [key]: list });
+                } else {
+                  const a = { ...answers, [key]: o.value };
+                  setAnswers(a);
+                  setTimeout(() => next(a), 180);
+                }
+              }}
+            >
+              <span className="quiz-emoji">{o.emoji}</span>
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+      <div className="row quiz-nav">
+        {i > 0 && <button className="btn btn-ghost" onClick={() => setI(i - 1)}>← Back</button>}
+        {multi && (
+          <button className="btn btn-primary grow" onClick={() => next(answers)}>
+            {selected.length ? 'Next →' : 'Skip →'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StepList({ steps }: { steps: RecommendedStep[] }) {
+  return (
+    <ol className="rec-list">
+      {steps.map((s, n) => {
+        const p = seedById(s.productId)!;
+        return (
+          <li key={n} className="rec">
+            <div className="rec-n">{n + 1}</div>
+            <div>
+              <div className="rec-label">{s.label}</div>
+              <p className="rec-look">{s.lookFor}</p>
+              {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
+              {s.frequency && <p className="rec-freq">🗓 {s.frequency}</p>}
+              <div className="rec-example">
+                <span className="muted">Example: {p.name}</span>
+                <BaseBadge base={p.baseType} />
+              </div>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function QuizScreen({ store, goToRoutine }: { store: RoutineStore; goToRoutine: () => void }) {
+  const [kind, setKind] = useState<Kind>('skin');
+  const [skin, setSkin] = useState<SkinAnswers | null>(null);
+  const [hair, setHair] = useState<HairAnswers | null>(null);
+  const [run, setRun] = useState(0);
+
+  const skinRec = skin && recommendSkinRoutine(skin);
+  const hairRec = hair && recommendHairRoutine(hair);
+
+  return (
+    <div className="screen">
+      <div className="slot-toggle" role="tablist">
+        <button className={kind === 'skin' ? 'active' : ''} onClick={() => setKind('skin')}>🌸 Skin quiz</button>
+        <button className={kind === 'hair' ? 'active' : ''} onClick={() => setKind('hair')}>💇‍♀️ Hair quiz</button>
+      </div>
+
+      {kind === 'skin' && !skinRec && (
+        <Stepper key={`s${run}`} kind="skin" questions={SKIN_QUESTIONS as unknown as Record<string, Question>} onDone={(a) => setSkin(a as unknown as SkinAnswers)} />
+      )}
+      {kind === 'skin' && skinRec && (
+        <div className="results-page">
+          <h1 className="display">Your skin routine</h1>
+          <p className="muted">Built for your answers and checked by our engine: no clashes, no pilling, correct order.</p>
+          <button
+            className="btn btn-primary block"
+            onClick={() => {
+              const r = recommendationToRoutine(skinRec);
+              store.setRoutine('am', r.am);
+              store.setRoutine('pm', r.pm);
+              goToRoutine();
+            }}
+          >
+            ✨ Load into my routine
+          </button>
+          <h2 className="slot-h">☀️ Morning</h2>
+          <StepList steps={skinRec.am} />
+          <h2 className="slot-h">🌙 Night</h2>
+          <StepList steps={skinRec.pm} />
+          {skinRec.notes.length > 0 && (
+            <ul className="notes">
+              {skinRec.notes.map((n) => <li key={n}>{n}</li>)}
+            </ul>
+          )}
+          <button className="btn btn-ghost block" onClick={() => { setSkin(null); setRun(run + 1); }}>Retake quiz</button>
+        </div>
+      )}
+
+      {kind === 'hair' && !hairRec && (
+        <Stepper key={`h${run}`} kind="hair" questions={HAIR_QUESTIONS as unknown as Record<string, Question>} onDone={(a) => setHair(a as unknown as HairAnswers)} />
+      )}
+      {kind === 'hair' && hairRec && (
+        <div className="results-page">
+          <h1 className="display">Your hair routine</h1>
+          <div className="wash-pill">🚿 Wash: <strong>{hairRec.washFrequency}</strong></div>
+          <ol className="rec-list">
+            {hairRec.steps.map((s, n) => (
+              <li key={n} className="rec">
+                <div className="rec-n">{s.emoji}</div>
+                <div>
+                  <div className="rec-label">{s.step}</div>
+                  <p className="rec-look">{s.lookFor}</p>
+                  {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
+                  <p className="rec-freq">🗓 {s.frequency}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {hairRec.notes.length > 0 && (
+            <ul className="notes">
+              {hairRec.notes.map((n) => <li key={n}>{n}</li>)}
+            </ul>
+          )}
+          <button className="btn btn-ghost block" onClick={() => { setHair(null); setRun(run + 1); }}>Retake quiz</button>
+        </div>
+      )}
+      <p className="disclaimer">General guidance, not medical advice. For persistent skin or scalp issues, see a dermatologist.</p>
+    </div>
+  );
+}

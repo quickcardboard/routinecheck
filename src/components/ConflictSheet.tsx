@@ -1,0 +1,92 @@
+import { SEED_PRODUCTS } from '../data/seedProducts';
+import type { ConflictResult, Product } from '../lib/engine/types';
+import { BaseBadge, SEVERITY_STYLE, Sheet } from './ui';
+
+interface Item {
+  key: string;
+  product: Product;
+}
+
+/**
+ * "Find Compatible Swap": same-category sample products that avoid the clash.
+ * (Monetization hook — later these become affiliate-linked real products.)
+ */
+function findSwaps(conflict: ConflictResult, a: Item | undefined, b: Item | undefined): Product[] {
+  const target = b ?? a;
+  if (!target) return [];
+  const other = b ? a : undefined;
+  return SEED_PRODUCTS.filter((p) => {
+    if (p.category !== target.product.category || p.id === target.product.id) return false;
+    if (conflict.severity === 'pilling_warning' || conflict.shortBadge === 'MILD PILLING') {
+      if (other && p.baseType !== other.product.baseType) return false;
+      if (p.pillingRiskScore >= 2) return false;
+    }
+    if (conflict.severity === 'danger' || conflict.severity === 'caution') {
+      if (p.activeGroups.some((g) => target.product.activeGroups.includes(g))) return false;
+    }
+    return true;
+  }).slice(0, 3);
+}
+
+export function ConflictSheet({
+  conflict,
+  items,
+  onSwap,
+  onClose,
+}: {
+  conflict: ConflictResult;
+  items: Item[];
+  onSwap: (key: string, productId: string) => void;
+  onClose: () => void;
+}) {
+  const s = SEVERITY_STYLE[conflict.severity];
+  const a = items.find((i) => i.key === conflict.productAId);
+  const b = conflict.productBId ? items.find((i) => i.key === conflict.productBId) : undefined;
+  const swaps = conflict.severity === 'order_error' ? [] : findSwaps(conflict, a, b);
+  const swapTarget = b ?? a;
+
+  return (
+    <Sheet title={conflict.title} onClose={onClose}>
+      <span className="pill-badge" style={{ background: s.tint, color: s.color }}>
+        {s.icon} {conflict.shortBadge}
+      </span>
+      <div className="involved">
+        {[a, b].filter(Boolean).map((i) => (
+          <div key={i!.key} className="involved-item">
+            <strong>{i!.product.name}</strong>
+            <BaseBadge base={i!.product.baseType} />
+          </div>
+        ))}
+      </div>
+      <h3>Why it matters</h3>
+      <p>{conflict.explanation}</p>
+      <h3>How to fix it</h3>
+      <p className="fix">✨ {conflict.actionableFix}</p>
+
+      {swaps.length > 0 && swapTarget && (
+        <>
+          <h3>Find a compatible swap</h3>
+          <div className="swaps">
+            {swaps.map((p) => (
+              <button
+                key={p.id}
+                className="swap"
+                onClick={() => {
+                  onSwap(swapTarget.key, p.id);
+                  onClose();
+                }}
+              >
+                <span>
+                  <strong>{p.name}</strong>
+                  <BaseBadge base={p.baseType} />
+                </span>
+                <span className="swap-cta">Swap in →</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="disclaimer">General guidance, not medical advice. Patch-test new products.</p>
+    </Sheet>
+  );
+}
