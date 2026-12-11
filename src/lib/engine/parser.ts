@@ -43,7 +43,8 @@ const KNOWN_SET = new Set<string>([
   'zinc oxide',
   'titanium dioxide',
 ]);
-const KNOWN_NAMES = [...KNOWN_SET];
+// Alias spellings are match targets too ("pertume" → perfume → fragrance).
+export const KNOWN_NAMES = [...new Set([...KNOWN_SET, ...Object.keys(ALIASES).filter((k) => k.length >= 6)])];
 
 /** In the dictionary itself, not just shaped like a polymer or silicone name. */
 const isListedIngredient = (name: string) => KNOWN_SET.has(name) || name in ALIASES;
@@ -108,7 +109,7 @@ function splitTopLevel(rawText: string): string[] {
   return out;
 }
 
-function levenshtein(a: string, b: string, max: number): number {
+export function levenshtein(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return 99;
   const dp = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
@@ -164,7 +165,7 @@ function repairEdgeLetters(s: string): string {
     let hit = '';
     for (const k of V) {
       const d = k.length - w.length;
-      if (d < 1 || d > 2) continue;
+      if (d < 1 || d > (w.length >= 6 ? 3 : 2)) continue;
       if (atStart ? k.endsWith(w) : k.startsWith(w)) {
         if (hit && hit !== k) return w; // ambiguous: leave it
         hit = k;
@@ -629,6 +630,9 @@ export function parseIngredientList(text: string, opts: { fuzzy?: boolean } = {}
   return best;
 }
 
+/** Fragrance, actives and sunscreen filters: the names a scan must not lose. */
+const isVerdictName = (n: string) => n === 'fragrance' || n === 'parfum' || n in ACTIVE_INGREDIENTS || ORGANIC_UV_FILTERS.has(n);
+
 const NEGATION = /^(sans|no|non|without|ohne|senza|sin|sem|zero|0%|free|frei|libre|nicht|kein|keine|bez|utan|uden|zonder)$/;
 const NEGATION_WORDS = ['sans', 'without', 'ohne', 'senza', 'zonder', 'keine'];
 /** "sans", also as OCR misreads it ("sahs", "sars"). */
@@ -653,9 +657,11 @@ function rescueKnown(text: string): string[] {
       const ok = (x: string) => (n > 1 ? isListedIngredient(x) : isKnownIngredient(x));
       const exact = normalizeIngredient(phrase, false);
       let name = ok(exact) ? exact : '';
-      if (!name && phrase.length >= 10) {
+      if (!name && phrase.length >= 6) {
+        // Shorter words only when they land on a name that changes the advice
+        // ("parfuim", "pertume"): a loose match on anything else adds noise.
         const f = normalizeIngredient(phrase, true);
-        if (ok(f)) name = f;
+        if (ok(f) && (phrase.length >= 10 || isVerdictName(f))) name = f;
       }
       if (!name) continue;
       if (isNegation(words[i - 1] ?? '') || /^-?free\b|^frei\b/.test(words[i + n] ?? '') || /-free$/.test(words[i + n - 1])) continue;
@@ -693,7 +699,7 @@ function listFromBody(body: string, actives: string[], fuzzy: boolean): string[]
       const found = rescueKnown(cleaned);
       // A long garbled run: keep whatever real names are in it. A short one
       // that is only shaped like a name: only if the rescue explains it.
-      const enough = !whole || (!isKnownIngredient(whole) && nWords >= 3) || found.join(' ').split(' ').length >= nWords * 0.6;
+      const enough = !whole || (!isListedIngredient(whole) && nWords >= 3) || found.join(' ').split(' ').length >= nWords * 0.6 || found.some(isVerdictName);
       if (found.length && enough) {
         for (const n of found) if (!seen.has(n)) (seen.add(n), out.push(n));
         continue;

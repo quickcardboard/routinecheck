@@ -10,6 +10,8 @@ export const ALIASES: Record<string, string> = {
   aqua: 'water',
   eau: 'water',
   'aqua/water': 'water',
+  perfume: 'fragrance',
+  'perfume/fragrance': 'fragrance',
   'water/aqua': 'water',
   'water/aqua/eau': 'water',
   'aqua/water/eau': 'water',

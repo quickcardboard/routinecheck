@@ -176,3 +176,12 @@ describe('Text after the list', () => {
     expect(trimTrailingJunk(['glycerin', 'tetramethyl acetyloctahydronaphthalenes', 'opuntia ficus-indica stem extract'])).toEqual(['glycerin', 'tetramethyl acetyloctahydronaphthalenes', 'opuntia ficus-indica stem extract']);
   });
 });
+
+describe('Misread fragrance', () => {
+  const p = (t: string) => parseIngredientList('Ingredients: ' + t, { fuzzy: true });
+  it('finds a garbled parfum or perfume', () => {
+    expect(p('aqua, behentrimonium pertume, glycerin')).toContain('fragrance');
+    expect(p('aqua, acrylate crosspolymerl parfuim soonun quconate')).toContain('parfum');
+    expect(p('aqua, ETHYLHEXYLGLYCERIN,\ngrance')).toContain('fragrance');
+  });
+});

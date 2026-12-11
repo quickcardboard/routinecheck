@@ -310,6 +310,12 @@ label.btn { cursor: pointer; }
 .lang-chips button { flex: none; border: 1px solid var(--line); background: #fff; color: var(--muted); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; }
 .lang-chips button.on { background: var(--blush); color: var(--rose-deep); border-color: var(--rose); }
 .translated-note { background: #eef6ff; color: #2f5f88; border-radius: 12px; padding: 8px 12px; font-size: 13px; margin: 6px 0; }
+.key-check { background: #fff4e0; color: #7a4f12; border-radius: 12px; padding: 8px 12px; font-size: 13px; margin: 6px 0; }
+.key-check-title { margin: 0 0 4px; font-weight: 700; }
+.key-check-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid rgba(122, 79, 18, .15); }
+.key-check-row > span:first-child { overflow-wrap: anywhere; }
+.key-check-btns { display: flex; gap: 4px; flex: none; }
+.key-check-btns .btn { padding: 5px 12px; font-size: 12.5px; }
 .untranslated { background: #fdeadf; color: #9a4a1c; border-radius: 12px; padding: 8px 12px; font-size: 13px; margin: 6px 0; }
 
 /* ---------- Tutorial / guide ---------- */

@@ -10,6 +10,7 @@ import {
   parseIngredientList,
 } from '../lib/engine/parser';
 import { hasCjk } from '../lib/engine/cjkInci';
+import { replaceInList, suggestKeyIngredients } from '../lib/engine/keyCheck';
 import { ORGANIC_UV_FILTERS } from '../lib/engine/ingredientsDictionary';
 import { ANTI_DANDRUFF, BUILDUP_SILICONES, DRYING_ALCOHOLS, isProtein, SULFATES } from '../lib/engine/hair';
 import { CameraIcon, ClipboardIcon, SearchIcon } from './icons';
@@ -244,6 +245,14 @@ function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; 
   const fromLabel = hint && weak.includes(guessed) ? hint : undefined;
   const cat = category ?? guessCategoryFromName(`${brand} ${name}`) ?? (area === 'skin' ? guessSkinCategoryFromName(name) : undefined) ?? fromLabel ?? (area === 'hair' ? HAIR_EQUIVALENT[guessed] ?? guessed : guessed);
   const untranslated = ings.filter(hasCjk);
+  // A misread active, sunscreen filter or fragrance changes the advice, so a
+  // near miss is asked about rather than guessed.
+  const [declined, setDeclined] = useState<string[]>([]);
+  const toCheck = useMemo(() => (fuzzy ? suggestKeyIngredients(ings).filter((s) => !declined.includes(s.read)) : []), [ings, fuzzy, declined]);
+  const confirm = (read: string, to: string) => {
+    const next = replaceInList(text, read, to);
+    setText(next !== text ? next : ings.map((i) => (i === read ? to : i)).join(', '));
+  };
   // Small bottles often have no list: they can still go in, checked for order and missing steps only.
   const noList = ings.length === 0;
   const canAdd = noList ? !!(brand.trim() || name.trim()) : ings.length >= 2;
@@ -307,6 +316,22 @@ function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; 
         <p className="untranslated">
           Couldn’t translate {untranslated.length === 1 ? 'this name' : `${untranslated.length} names`}: <strong>{untranslated.join(', ')}</strong>. It may be a misread or a rare ingredient. Type the English name from the label, or it will be left out.
         </p>
+      )}
+      {toCheck.length > 0 && (
+        <div className="key-check">
+          <p className="key-check-title">Check {toCheck.length === 1 ? 'this name' : `these ${toCheck.length} names`} on your label. They change the advice.</p>
+          {toCheck.map((s) => (
+            <div key={s.read} className="key-check-row">
+              <span>
+                Read as “{s.read}”. Is it <strong>{s.name}</strong>?
+              </span>
+              <span className="key-check-btns">
+                <button className="btn" onClick={() => confirm(s.read, s.name)}>Yes</button>
+                <button className="btn btn-ghost" onClick={() => setDeclined((d) => [...d, s.read])}>No</button>
+              </span>
+            </div>
+          ))}
+        </div>
       )}
       {activesOnly && (
         <p className="route-note">
