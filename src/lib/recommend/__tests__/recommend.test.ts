@@ -46,8 +46,9 @@ describe('skin questionnaire', () => {
                 const amProducts = am.map((id) => seedById(id)!);
                 for (const [slot, ids] of [['am', am], ['pm', pm]] as const) {
                   const r = analyzeRoutine(ids.map((id) => seedById(id)!), slot, undefined, { skin: answers, am: amProducts });
-                  if (r.conflicts.length) {
-                    throw new Error(`${JSON.stringify(answers)} ${slot}: ${r.conflicts.map((c) => c.title).join(', ')}`);
+                  const issues = r.conflicts.filter((c) => !c.info);
+                  if (issues.length) {
+                    throw new Error(`${JSON.stringify(answers)} ${slot}: ${issues.map((c) => c.title).join(', ')}`);
                   }
                   checked++;
                 }

@@ -1,6 +1,7 @@
 import { CATALOG } from '../data/catalog';
 import { hasAntiDandruff, hasBuildupSilicone, hasProtein, hasSulfate, highDryingAlcohol } from '../lib/engine/hair';
 import type { ConflictResult, Product } from '../lib/engine/types';
+import { tagsOf, type Tag } from '../lib/engine/interactions';
 import { BaseBadge, SEVERITY_STYLE, Sheet } from './ui';
 
 interface Item {
@@ -31,7 +32,10 @@ function findSwaps(conflict: ConflictResult, a: Item | undefined, b: Item | unde
       case 'FLAKES': return hasAntiDandruff(p);
       case 'NO HEAT PROTECTANT': return false; // something to add, not swap
     }
-    if (conflict.severity === 'danger' || conflict.severity === 'caution') {
+    if (conflict.avoidTags?.length) {
+      const t = tagsOf(p);
+      if (conflict.avoidTags.some((g) => t.has(g as Tag))) return false;
+    } else if (conflict.severity === 'danger' || conflict.severity === 'caution') {
       if (p.activeGroups.some((g) => target.product.activeGroups.includes(g))) return false;
     }
     return true;
@@ -58,7 +62,8 @@ export function ConflictSheet({
   const s = SEVERITY_STYLE[conflict.severity];
   const a = items.find((i) => i.key === conflict.productAId);
   const b = conflict.productBId ? items.find((i) => i.key === conflict.productBId) : undefined;
-  const swaps = conflict.severity === 'order_error' || conflict.addCategory ? [] : findSwaps(conflict, a, b);
+  // Tips are advice about a good routine: nothing to swap.
+  const swaps = conflict.severity === 'order_error' || conflict.addCategory || conflict.info ? [] : findSwaps(conflict, a, b);
   const rank = (id: string) => (preferred.includes(id) ? 0 : 1);
   const adds = conflict.addCategory
     ? CATALOG.filter((p) => p.category === conflict.addCategory).sort((x, y) => rank(x.id) - rank(y.id)).slice(0, 3)
@@ -80,7 +85,7 @@ export function ConflictSheet({
       </div>
       <h3>Why it matters</h3>
       <p>{conflict.explanation}</p>
-      <h3>How to fix it</h3>
+      <h3>{conflict.info ? 'How to use them' : 'How to fix it'}</h3>
       <p className="fix">{conflict.actionableFix}</p>
 
       {swaps.length > 0 && swapTarget && (

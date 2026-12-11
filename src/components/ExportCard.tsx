@@ -15,7 +15,7 @@ function summarize(store: RoutineStore, area: Area) {
   });
   const active = slots.filter((s) => s.products.length > 0);
   const score = active.length ? Math.round(active.reduce((s, x) => s + x.analysis.compatibilityScore, 0) / active.length) : 100;
-  const top = active.flatMap((s) => s.analysis.conflicts)[0];
+  const top = active.flatMap((s) => s.analysis.conflicts).filter((c) => !c.info)[0];
   return { slots: active, score, top, area };
 }
 

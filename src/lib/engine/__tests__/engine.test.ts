@@ -77,7 +77,7 @@ describe('spec test cases', () => {
   it('(b) L-Ascorbic Acid + Copper Peptides flags inactivation', () => {
     const r = analyzeRoutine([p('vitc-serum'), p('copper-serum')], 'am');
     const c = r.conflicts.find((x) => x.shortBadge === 'INACTIVATES');
-    expect(c?.severity).toBe('danger');
+    expect(c?.severity).toBe('caution');
   });
 
   it('(c) Retinol + Glycolic Acid flags barrier risk', () => {

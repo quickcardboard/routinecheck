@@ -43,7 +43,8 @@ function rank(ps: RealProduct[], ranker?: Ranker): RealProduct[] {
 export function stepOptions(routine: Product[], index: number, slot: Slot, ctx: AnalysisContext, ranker?: Ranker): StepOptions {
   const all = optionsFor(routine[index].id);
   if (!all.length) return { fit: [], hidden: 0 };
-  const titles = (ps: Product[]) => new Set(analyzeRoutine(ps, slot, undefined, ctx).conflicts.map((c) => c.title));
+  // Usage tips (info) aren't problems, so they never count against an option.
+  const titles = (ps: Product[]) => new Set(analyzeRoutine(ps, slot, undefined, ctx).conflicts.filter((c) => !c.info).map((c) => c.title));
   const others = routine.filter((_, k) => k !== index);
   // Issues the rest of the routine has anyway don't count against an option.
   const baseline = titles(routine);

@@ -1,5 +1,6 @@
 import type { SkinAnswers } from '../recommend/skinQuiz';
 import { analyzeHairRoutine, type HairContext } from './hair';
+import { INTERACTIONS, PRODUCT_TIPS, isRinseOff, matching, severityOf, tagsOf } from './interactions';
 
 export interface AnalysisContext extends HairContext {
   /** Answers from the skin quiz, if taken. */
@@ -22,74 +23,10 @@ import {
 } from './types';
 
 // ---------------------------------------------------------------------------
-// Rule Set 2 — active clashes (same slot)
-// Wording is deliberately cautious ("may", "risk"): this is guidance, not
-// medical advice. Rules have been softened vs. the original spec where the
-// evidence is weak (e.g. Vitamin C + Niacinamide was dropped).
+// Rule Set 2 — ingredient pairs (same routine). The table lives in
+// interactions.ts: each pair has a verdict (avoid / separate / go slow / tip /
+// fine / good) and an evidence level. Only the first four show in a routine.
 // ---------------------------------------------------------------------------
-
-interface ActiveRule {
-  a: ActiveGroup[];
-  b: ActiveGroup[];
-  severity: ConflictSeverity;
-  badge: string;
-  title: string;
-  explanation: string;
-  fix: string;
-}
-
-export const ACTIVE_RULES: ActiveRule[] = [
-  {
-    a: ['vitamin_c_laa'],
-    b: ['copper_peptide'],
-    severity: 'danger',
-    badge: 'INACTIVATES',
-    title: 'Vitamin C + Copper Peptides',
-    explanation:
-      'Copper can oxidize pure L-Ascorbic Acid, which may make both products less effective.',
-    fix: 'Use Vitamin C in the AM and copper peptides in the PM.',
-  },
-  {
-    a: ['retinoid'],
-    b: ['benzoyl_peroxide'],
-    severity: 'danger',
-    badge: 'OXIDIZES',
-    title: 'Retinoid + Benzoyl Peroxide',
-    explanation:
-      'Benzoyl peroxide can break down retinol and tretinoin on contact. (Adapalene is the exception — it is stable with BP.)',
-    fix: 'Use benzoyl peroxide in the AM and your retinoid in the PM.',
-  },
-  {
-    a: ['retinoid'],
-    b: ['aha', 'bha'],
-    severity: 'danger',
-    badge: 'BARRIER RISK',
-    title: 'Retinoid + Exfoliating Acid',
-    explanation:
-      'Layering a retinoid with AHA/BHA in one routine raises the risk of irritation, peeling and a damaged skin barrier — especially for beginners.',
-    fix: 'Alternate nights (acid one night, retinoid the next, then recovery nights).',
-  },
-  {
-    a: ['aha'],
-    b: ['bha'],
-    severity: 'caution',
-    badge: 'OVER-EXFOLIATION',
-    title: 'AHA + BHA from separate products',
-    explanation:
-      'Stacking alpha and beta hydroxy acids from different products can over-exfoliate. Products formulated with both are usually balanced for it.',
-    fix: 'Pick one acid per routine, or alternate days.',
-  },
-  {
-    a: ['retinoid'],
-    b: ['vitamin_c_laa'],
-    severity: 'caution',
-    badge: 'IRRITATION RISK',
-    title: 'Retinoid + L-Ascorbic Acid',
-    explanation:
-      'Both can be irritating, and they work best at different pH levels.',
-    fix: 'Keep Vitamin C in the AM and your retinoid in the PM.',
-  },
-];
 
 const has = (p: Product, groups: ActiveGroup[]) => p.activeGroups.some((g) => groups.includes(g));
 
@@ -108,7 +45,8 @@ const PENALTY: Record<ConflictSeverity, number> = {
 export function scoreConflicts(conflicts: ConflictResult[]): number {
   // A step your skin or hair really needs, left out, costs a bit more than a caution:
   // a routine that's missing it shouldn't read as "Glowing".
-  const total = conflicts.reduce((s, c) => s + PENALTY[c.severity] + (c.shortBadge === 'MISSING STEP' && c.severity === 'caution' ? 5 : 0), 0);
+  // Usage tips (info) are advice, not problems: they cost nothing.
+  const total = conflicts.reduce((s, c) => s + (c.info ? 0 : PENALTY[c.severity]) + (c.shortBadge === 'MISSING STEP' && c.severity === 'caution' ? 5 : 0), 0);
   return Math.max(0, 100 - total);
 }
 
@@ -196,18 +134,36 @@ export function analyzeRoutine(
       actionableFix,
     });
 
-  // ---- Rule Set 2: active clashes between every unique pair ----
+  // ---- Rule Set 2: ingredient pairs between every two products ----
+  const tags = routine.map(tagsOf);
   for (let i = 0; i < routine.length; i++) {
     for (let j = i + 1; j < routine.length; j++) {
-      const A = routine[i];
-      const B = routine[j];
-      for (const r of ACTIVE_RULES) {
-        if ((has(A, r.a) && has(B, r.b)) || (has(A, r.b) && has(B, r.a))) {
-          add(i, j, r.severity, r.badge, r.title, r.explanation, r.fix);
-        }
+      for (const r of INTERACTIONS) {
+        const forward = matching(tags[i], r.a).length > 0 && matching(tags[j], r.b).length > 0;
+        const back = matching(tags[i], r.b).length > 0 && matching(tags[j], r.a).length > 0;
+        if (!forward && !back) continue;
+        const rinse = isRinseOff(routine[i]) || isRinseOff(routine[j]);
+        const severity = severityOf(r.verdict, rinse);
+        if (!severity) continue;
+        const washer = isRinseOff(routine[i]) ? routine[i] : routine[j];
+        add(i, j, severity, r.badge, r.title,
+          rinse ? `${r.why} Your ${CATEGORY_LABEL[washer.category].toLowerCase()} rinses off, so the risk is smaller.` : r.why,
+          r.fix);
+        const c = conflicts[conflicts.length - 1];
+        // A swap for the second product must not bring the same ingredient back.
+        c.avoidTags = forward ? matching(tags[j], r.b) : matching(tags[j], r.a);
+        if (r.verdict === 'tip') c.info = true;
       }
     }
   }
+  // ---- Single-product guidance (benzoyl peroxide bleaches fabric, hydroquinone in courses) ----
+  routine.forEach((p, i) => {
+    for (const t of PRODUCT_TIPS) {
+      if (!tags[i].has(t.tag) || (t.leaveOnOnly && isRinseOff(p))) continue;
+      add(i, undefined, 'tip', t.badge, t.title, t.why, t.fix);
+      conflicts[conflicts.length - 1].info = true;
+    }
+  });
 
   // ---- Rule Set 3a: base mismatch between the layers under/inside face makeup ----
   // Checks (last skincare layer → first primer/foundation) and (primer → foundation).
@@ -341,10 +297,13 @@ export function analyzeRoutine(
   const hasSpf = routine.some((p) => p.category === 'sunscreen');
   if (slot === 'am' && routine.length > 0 && !hasSpf) {
     const idx = routine.findIndex((p) => has(p, ['aha', 'bha', 'retinoid']));
+    // SPF in makeup alone isn't enough: it's never applied thickly enough to reach its number.
+    const makeupSpf = tags.some((t, k) => t.has('sunscreen') && isMakeup(routine[k].category));
     add(Math.max(0, idx), undefined, exfoliating ? 'danger' : 'caution', 'NO SPF', 'No sunscreen in your AM routine',
-      exfoliating
+      (exfoliating
         ? 'Acids and retinoids make skin more sensitive to the sun — skipping SPF undoes their benefits.'
-        : 'Daily sunscreen is the single most important step against sun damage and dark spots.',
+        : 'Daily sunscreen is the single most important step against sun damage and dark spots.') +
+        (makeupSpf ? ' The SPF in your makeup doesn’t cover it: you’d need several times your usual amount to get the number on the label.' : ''),
       'Add a broad-spectrum SPF 30+ as your last skincare step.');
     conflicts[conflicts.length - 1].addCategory = 'sunscreen';
   }

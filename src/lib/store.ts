@@ -107,9 +107,17 @@ const entries = (ids: string[], suggested = false, picked: (id: string) => boole
 const isConcealer = (p?: Product) => p?.category === 'foundation_concealer' && /conceal/i.test(`${p.name}`);
 /** The kind of product, for matching steps: concealer and foundation share a category but not a step. */
 const kindOf = (p?: Product) => (p ? `${p.category}${isConcealer(p) ? ':concealer' : ''}` : '');
+/**
+ * Kinds where two in one routine is normal and worth no question: several
+ * serums or treatments, toner plus essence, blush plus bronzer, a few stylers.
+ */
+const LAYERED_KINDS = new Set<string>([
+  'serum_water', 'serum_oil_anhydrous', 'toner_essence', 'blush_bronzer', 'eye_makeup', 'lip_makeup',
+  'hair_styler', 'leave_in', 'hair_oil_serum', 'scalp_treatment',
+]);
 /** Same kind, but not an oil cleanser next to a water one: that's a double cleanse. */
 function doublesUp(a: Product, b: Product): boolean {
-  if (kindOf(a) !== kindOf(b)) return false;
+  if (kindOf(a) !== kindOf(b) || LAYERED_KINDS.has(kindOf(a))) return false;
   const oily = (p: Product) => p.baseType === 'oil' || p.baseType === 'anhydrous';
   return !(a.category === 'cleanser' && oily(a) !== oily(b));
 }

@@ -117,7 +117,7 @@ describe('other options for each recommended step', () => {
     const ids = ['r-cream-cleanser', 'r-barrier-cream', 'r-mineral-spf', 'r-water-foundation'];
     const o = stepOptions(ids.map((id) => catalogById(id)!), 2, 'am', {});
     expect(o.hidden).toBeGreaterThan(0);
-    for (const p of o.fit) expect(analyzeRoutine(ids.map((id, k) => (k === 2 ? p : catalogById(id)!)), 'am').conflicts).toEqual([]);
+    for (const p of o.fit) expect(analyzeRoutine(ids.map((id, k) => (k === 2 ? p : catalogById(id)!)), 'am').conflicts.filter((x) => !x.info)).toEqual([]);
   });
 
   it('every brand we recommend has a price level', () => {
@@ -131,8 +131,8 @@ describe('other options for each recommended step', () => {
       for (const budget of BUDGETS) {
         const skin = { ...c.ctx.skin!, budget };
         const ids = personalizeRoutine(c.ids, c.slot, { ...c.ctx, skin }, skinRanker(skin), catalogById);
-        const before = new Set(analyzeRoutine(c.ids.map((id) => catalogById(id)!), c.slot, undefined, { ...c.ctx, skin }).conflicts.map((x) => x.title));
-        const r = { conflicts: analyzeRoutine(ids.map((id) => catalogById(id)!), c.slot, undefined, { ...c.ctx, skin }).conflicts.filter((x) => !before.has(x.title)) };
+        const before = new Set(analyzeRoutine(c.ids.map((id) => catalogById(id)!), c.slot, undefined, { ...c.ctx, skin }).conflicts.filter((x) => !x.info).map((x) => x.title));
+        const r = { conflicts: analyzeRoutine(ids.map((id) => catalogById(id)!), c.slot, undefined, { ...c.ctx, skin }).conflicts.filter((x) => !x.info && !before.has(x.title)) };
         if (r.conflicts.length) bad.push(`${budget} ${ids.join(' ')}: ${r.conflicts.map((x) => x.title).join(', ')}`);
       }
     for (const c of hairCases())

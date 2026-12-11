@@ -82,6 +82,10 @@ export interface ConflictResult {
   actionableFix: string;
   /** For a missing step: the kind of product to add (the sheet offers samples). */
   addCategory?: ProductCategory;
+  /** Advice, not a problem: shown, but costs no score. */
+  info?: true;
+  /** Ingredient tags a swap for the second product must not have. */
+  avoidTags?: string[];
 }
 
 export interface RoutineAnalysis {

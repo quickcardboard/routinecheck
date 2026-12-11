@@ -112,15 +112,19 @@ export function RoutineScreen({
   /** The score is personal: it only shows once the quiz is done (examples always show one). */
   const showScore = inDemo || !!(area === 'hair' ? store.hairProfile : store.skinProfile);
 
+  // Usage tips are listed under "Good to know"; they don't mark cards or count as issues.
+  const issues = analysis.conflicts.filter((c) => !c.info);
+  const tips = analysis.conflicts.filter((c) => c.info);
+
   /** Worst conflict between two adjacent cards (either direction). */
   const between = (a: string, b: string) =>
-    analysis.conflicts
+    issues
       .filter((c) => (c.productAId === a && c.productBId === b) || (c.productAId === b && c.productBId === a))
       .sort((x, y) => SEVERITY_RANK[y.severity] - SEVERITY_RANK[x.severity])[0];
 
   /** Worst conflict touching a card (for its colored edge). */
   const worstFor = (key: string) =>
-    analysis.conflicts
+    issues
       .filter((c) => c.productAId === key || c.productBId === key)
       .sort((x, y) => SEVERITY_RANK[y.severity] - SEVERITY_RANK[x.severity])[0];
 
@@ -176,11 +180,11 @@ export function RoutineScreen({
           <div className="score-text">
             <strong>{verdict(analysis.compatibilityScore)}</strong>
             <span>
-              {analysis.conflicts.length === 0
+              {issues.length === 0
                 ? area === 'hair'
                   ? 'No order, build-up or protein issues found.'
                   : 'No clashes, pilling or order issues found.'
-                : `${analysis.conflicts.length} issue${analysis.conflicts.length > 1 ? 's' : ''} found`}
+                : `${issues.length} issue${issues.length > 1 ? 's' : ''} found`}
             </span>
           </div>
         </div>
@@ -308,14 +312,25 @@ export function RoutineScreen({
       )}
 
 
-      {analysis.conflicts.length > 0 && (
+      {issues.length > 0 && (
         <section className="issues">
           <h2>What to fix</h2>
-          {analysis.conflicts.map((c) => (
+          {issues.map((c) => (
             <button key={c.id} className="issue" onClick={() => setOpenConflict(c)} style={{ borderLeftColor: SEVERITY_STYLE[c.severity].color }}>
               <span className="issue-badge" style={{ color: SEVERITY_STYLE[c.severity].color }}>
                 {c.shortBadge}
               </span>
+              <span className="issue-title">{c.title}</span>
+              <span className="issue-fix">{c.actionableFix}</span>
+            </button>
+          ))}
+        </section>
+      )}
+      {tips.length > 0 && (
+        <section className="issues tips">
+          <h2>Good to know</h2>
+          {tips.map((c) => (
+            <button key={c.id} className="issue" onClick={() => setOpenConflict(c)} style={{ borderLeftColor: SEVERITY_STYLE.tip.color }}>
               <span className="issue-title">{c.title}</span>
               <span className="issue-fix">{c.actionableFix}</span>
             </button>
