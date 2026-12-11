@@ -78,4 +78,7 @@ export const COMMON_INCI: string[] = [
   'alpha-isomethyl ionone', 'farnesol', 'anise alcohol', 'methyl 2-octynoate', 'evernia prunastri extract', 'evernia furfuracea extract',
   // makeup pigments
   'iron oxides', 'ci 77491', 'ci 77492', 'ci 77499', 'ci 77891', 'ci 77947', 'ci 77007', 'ci 77288',
+  // Common dyes in toners, gels and shampoos
+  'ci 19140', 'ci 42090', 'ci 15985', 'ci 17200', 'ci 14700', 'ci 16035', 'ci 47005', 'ci 60730', 'ci 61570', 'ci 42051', 'ci 45410', 'ci 15510',
+  'hydrolyzed elastin', 'hydrolyzed oat protein', 'hydrolyzed jojoba esters', 'serine', 'arginine', 'glycine', 'alanine', 'proline', 'peg-7 glyceryl cocoate', 'oleyl erucate', 'aloe barbadensis', 'tromethamine',
 ];

@@ -85,3 +85,30 @@ Warnings Forexternal use only`;
     expect(parseIngredientList(t, { fuzzy: true })).toEqual(['octocrylene', 'octisalate', 'avobenzone']);
   });
 });
+
+describe('Curved-label edge letters', () => {
+  it('restores letters lost at line edges and reads C.I. dyes', () => {
+    const t = `Ingredients: Aqua (Water), Propylene Glycol, PEG-7 Glyceryl Cocoate, Carbomer,
+ydrolyzed Elastin, Pentylene Glycol, Glycerin, Sodium
+Benzoate, Tromethamin,
+arfum (Fragrance), Benzyl Salicylate, Linalool,
+Methylisothiazolinone, C.I. 19140 (Yellow No. 5),
+C.I. 42090 (Blue No. 1)`;
+    const l = parseIngredientList(t, { fuzzy: true });
+    expect(l).toContain('hydrolyzed elastin');
+    expect(l).toContain('fragrance');
+    expect(l).toContain('ci 19140');
+    expect(l).toContain('ci 42090');
+    expect(l).not.toContain('ydrolyzed elastin');
+    expect(l).not.toContain('arfum');
+  });
+  it('reads a misread "Aqua (Waten" as water and skips barcode digits', () => {
+    const l = parseIngredientList('Ingredients: Aqua (Waten, Glycerin, C.I. 42090 (Blue No. 1)\n4 019954 312226 BINENLAN', { fuzzy: true });
+    expect(l[0]).toBe('water');
+    expect(l.some((x) => /\d{6}/.test(x))).toBe(false);
+  });
+  it('does not "repair" ordinary words into other words', () => {
+    const l = parseIngredientList('Water, heat styling or uv and regenerates hair radiance, Glycerin', { fuzzy: true });
+    expect(l.some((x) => x.startsWith('wheat'))).toBe(false);
+  });
+});

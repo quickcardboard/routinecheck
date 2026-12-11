@@ -133,6 +133,46 @@ function fuzzyCorrect(name: string): string {
   return bestDist <= maxDist ? best : name;
 }
 
+/** Every word used in a known name: "hydrolyzed", "glyceryl", "parfum"… */
+let vocab: Set<string> | null = null;
+function knownWords(): Set<string> {
+  if (!vocab) {
+    vocab = new Set();
+    for (const n of [...KNOWN_NAMES, ...Object.keys(ALIASES)]) for (const w of n.split(/[\s/]+/)) if (/^[a-z]{4,}$/.test(w)) vocab.add(w);
+  }
+  return vocab;
+}
+
+/**
+ * Curved bottles lose a letter or two where a printed line starts or ends:
+ * "ydrolyzed elastin", "arfum", "glycer". Restore the first word's start and
+ * the last word's end when exactly one known word fits.
+ */
+function repairEdgeLetters(s: string): string {
+  if (isKnownIngredient(s) || s in ALIASES) return s;
+  const words = s.split(' ');
+  const V = knownWords();
+  const fix = (w: string, atStart: boolean): string => {
+    if (w.length < 4 || !/^[a-z]+$/.test(w) || V.has(w)) return w;
+    let hit = '';
+    for (const k of V) {
+      const d = k.length - w.length;
+      if (d < 1 || d > 2) continue;
+      if (atStart ? k.endsWith(w) : k.startsWith(w)) {
+        if (hit && hit !== k) return w; // ambiguous: leave it
+        hit = k;
+      }
+    }
+    return hit || w;
+  };
+  words[0] = fix(words[0], true);
+  if (words.length > 1) words[words.length - 1] = fix(words[words.length - 1], false);
+  else if (words[0] === s) words[0] = fix(words[0], false);
+  const out = words.join(' ');
+  // Only keep the repair if it lands on a real ingredient name.
+  return out !== s && isKnownIngredient(ALIASES[out] ?? out) ? out : s;
+}
+
 export function normalizeIngredient(raw: string, fuzzy = false): string {
   let s = raw
     .toLowerCase()
@@ -147,6 +187,18 @@ export function normalizeIngredient(raw: string, fuzzy = false): string {
   // Korean / Japanese label names → INCI (before parentheses are stripped:
   // "トリ(カプリル酸/カプリン酸)グリセリル" needs them).
   if (hasCjk(s)) return lookupCjk(s, fuzzy);
+
+  // "C.I. 19140", "C I 42090" → "ci 19140"
+  s = s.replace(/\bc\s?\.?\s?i\s?\.?\s*(\d{5})\b/g, 'ci $1');
+
+  // "arfum (Fragrance)": when the name itself is unreadable, a known name in
+  // trailing brackets is the better reading.
+  const trailing = s.match(/^(.*?)\s*[([]([^)\]]+)[)\]]$/);
+  if (trailing && trailing[1] && !/[([]/.test(trailing[1])) {
+    const inner = ALIASES[trailing[2].trim()] ?? trailing[2].trim();
+    const outer = trailing[1].trim();
+    if (isKnownIngredient(inner) && !isKnownIngredient(ALIASES[outer] ?? outer) && !isKnownIngredient(fuzzy ? fuzzyCorrect(outer) : outer)) s = inner;
+  }
 
   // "Titanium Dioxide (CI 77891)" → "titanium dioxide"; "(Water)" alone → "water"
   const withoutParens = s.replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').trim();
@@ -170,6 +222,9 @@ export function normalizeIngredient(raw: string, fuzzy = false): string {
     // Common OCR letter/digit swaps inside words: "silic0ne", "g1ycerin"
     s = s.replace(/(?<=[a-z])0(?=[a-z])/g, 'o').replace(/(?<=[a-z])1(?=[a-z])/g, 'l');
   }
+  if (fuzzy) s = repairEdgeLetters(s);
+  // "Aqua (Waten", "Water (Aqna)": a misread second name for water.
+  if (fuzzy && /^(aqua|water|eau) [a-z]{3,5}$/.test(s) && /^(w.?ter|wa.?er|wat.?r|wate.?|a.?ua|aq.?a|eau)$/.test(s.split(' ')[1])) s = 'water';
   s = ALIASES[s] ?? CJK_INCI[s] ?? s; // CJK_INCI also holds Japanese Latin abbreviations: "bg", "edta-2na"
   if (fuzzy) s = ALIASES[fuzzyCorrect(s)] ?? fuzzyCorrect(s);
   return s;
@@ -541,6 +596,8 @@ function listFromBody(body: string, actives: string[], fuzzy: boolean): string[]
     if (!name || seen.has(name) || !(/[a-z]{2}/.test(name) || (hasCjk(name) && name.length >= 2))) continue;
     // Package text that slipped past the stop markers ("m usa", "co. ltd").
     if (!isKnownIngredient(name) && PACKAGE_WORDS.test(name)) continue;
+    // Barcodes and batch numbers read below the list.
+    if (!isKnownIngredient(name) && /\d{8,}/.test(name.replace(/\s/g, ''))) continue;
     seen.add(name);
     out.push(name);
   }
