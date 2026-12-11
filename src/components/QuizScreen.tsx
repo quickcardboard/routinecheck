@@ -259,7 +259,7 @@ export function QuizScreen({
       {(skinRec || hairRec) && (
         <p className="disclaimer">
           Options are real products, ranked for your answers, and each one passes every check in this app with the rest of
-          your routine. The store button opens a search at Sephora or Amazon.ca.
+          your routine. The store button opens a search at Sephora, YesStyle or Amazon.ca.
           Formulas change and can differ by country, so check the label before you buy.
         </p>
       )}

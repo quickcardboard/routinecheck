@@ -39,13 +39,12 @@ const SEPHORA_BRANDS = new Set([
 const YESSTYLE_BRANDS = new Set(['DHC', 'Hada Labo', 'Klairs', 'Beauty of Joseon', 'belif', 'Banila Co', 'COSRX', 'Pyunkang Yul', 'Bioré']);
 const storeFor = (brand: string, fallback: Store): Store =>
   SEPHORA_BRANDS.has(brand) ? 'sephora' : YESSTYLE_BRANDS.has(brand) ? 'yesstyle' : fallback;
-/** What the Shop button says. YesStyle links point to Amazon.ca until their format is checked. */
-export const STORE_LABEL: Record<Store, string> = { amazon: 'Amazon', sephora: 'Sephora', yesstyle: 'Amazon' };
+/** What the Shop button says. */
+export const STORE_LABEL: Record<Store, string> = { amazon: 'Amazon', sephora: 'Sephora', yesstyle: 'YesStyle' };
 const STORE_SEARCH: Record<Store, (q: string) => string> = {
   amazon: (q) => `https://www.amazon.ca/s?k=${q}`,
   sephora: (q) => `https://www.sephora.com/ca/en/search?keyword=${q}`,
-  // YesStyle links go live once their search format is checked; until then Amazon.ca.
-  yesstyle: (q) => `https://www.amazon.ca/s?k=${q}`,
+  yesstyle: (q) => `https://www.yesstyle.com/en/list.html?q=${q}`,
 };
 const shopUrl = (brand: string, name: string, store: Store) => STORE_SEARCH[store](encodeURIComponent(`${brand} ${name}`));
 
