@@ -149,11 +149,18 @@ const MAKEUP_RANK: Partial<Record<ProductCategory, number>> = {
   setting_spray: 4,
 };
 
+/** Powder textures (the first ingredient is a powder, or the name says so). */
+const POWDER_FIRST = /^(talc|mica|silica|kaolin|synthetic fluorphlogopite|zea mays starch|oryza sativa starch|tapioca starch|boron nitride|nylon-12|hdi\/trimethylol hexyllactone crosspolymer|polymethylsilsesquioxane)/;
+/** A cream, liquid or gel blush or bronzer: it goes on before powder, or it streaks. */
+export const isCreamBlush = (p: Product) =>
+  p.category === 'blush_bronzer' && !POWDER_FIRST.test(p.rawIngredients[0] ?? '') && !/powder|baked/i.test(p.name);
+const rankOf = (p: Product) => (isCreamBlush(p) ? 2.5 : MAKEUP_RANK[p.category] ?? 0);
+
 /** Should `later` have been applied before `earlier`? */
 function outOfOrder(earlier: Product, later: Product): boolean {
   if (isMakeup(earlier.category) && isMakeup(later.category)) {
     if (FREE_MAKEUP.includes(earlier.category) || FREE_MAKEUP.includes(later.category)) return false;
-    return (MAKEUP_RANK[earlier.category] ?? 0) > (MAKEUP_RANK[later.category] ?? 0);
+    return rankOf(earlier) > rankOf(later);
   }
   return earlier.defaultStepOrder > later.defaultStepOrder;
 }
@@ -297,6 +304,10 @@ export function analyzeRoutine(
       add(worst, j, 'order_error', 'WRONG ORDER', `${bLabel} after setting spray`,
         `Setting spray locks in what’s under it. ${bLabel} applied on top of it goes on patchy and isn’t set.`,
         'Make setting spray your final step.');
+    } else if ((A.category === 'powder' || (A.category === 'blush_bronzer' && !isCreamBlush(A))) && isCreamBlush(B)) {
+      add(worst, j, 'order_error', 'WRONG ORDER', 'Cream blush or bronzer over powder',
+        'Cream and liquid blush or bronzer drags on powder and goes on streaky and patchy.',
+        'Apply the cream blush or bronzer first, then set with powder.');
     } else if ((A.category === 'powder' || A.category === 'blush_bronzer') && FACE_BASE_MAKEUP.includes(B.category)) {
       add(worst, j, 'order_error', 'WRONG ORDER', `${bLabel} over ${aLabel.toLowerCase()}`,
         `${bLabel} applied over ${aLabel.toLowerCase()} turns cakey and patchy, and smears the color underneath.`,

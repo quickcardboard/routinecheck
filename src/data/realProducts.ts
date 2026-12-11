@@ -12,7 +12,7 @@ import { seedById } from './seedProducts';
  *
  * `shopUrl` is a store search for the product. Affiliate tags get added there later.
  */
-export type Store = 'amazon' | 'yesstyle';
+export type Store = 'amazon' | 'sephora' | 'yesstyle';
 
 export interface RealProduct extends Product {
   /** The sample formula this product stands in for in quiz recommendations. */
@@ -25,14 +25,35 @@ export interface RealProduct extends Product {
   why: string;
 }
 
-const shopUrl = (brand: string, name: string) =>
-  `https://www.amazon.ca/s?k=${encodeURIComponent(`${brand} ${name}`)}`;
+/**
+ * One store per product: where it's really sold. Sephora for the brands it
+ * carries in Canada (not resellers), Amazon.ca for drugstore brands.
+ */
+const SEPHORA_BRANDS = new Set([
+  'Benefit', 'Estée Lauder', 'NARS', 'Laura Mercier', 'Supergoop!', 'Clinique', 'Ouai', 'Briogeo', 'Living Proof',
+  'Bumble and bumble', 'ILIA', 'Ilia', 'Smashbox', 'Olaplex', 'Moroccanoil', 'First Aid Beauty', 'The Ordinary',
+  'The Inkey List', 'Laneige', 'Tarte', 'Kosas', 'Rare Beauty', 'Fenty Beauty', 'Make Up For Ever', 'Hourglass',
+  'Urban Decay', 'Charlotte Tilbury', 'Milk Makeup', 'Glossier', 'Huda Beauty',
+]);
+/** Korean and Japanese brands: YesStyle stocks the real thing; Amazon.ca often only has resellers. */
+const YESSTYLE_BRANDS = new Set(['DHC', 'Hada Labo', 'Klairs', 'Beauty of Joseon', 'belif', 'Banila Co', 'COSRX', 'Pyunkang Yul', 'Bioré']);
+const storeFor = (brand: string, fallback: Store): Store =>
+  SEPHORA_BRANDS.has(brand) ? 'sephora' : YESSTYLE_BRANDS.has(brand) ? 'yesstyle' : fallback;
+/** What the Shop button says. YesStyle links point to Amazon.ca until their format is checked. */
+export const STORE_LABEL: Record<Store, string> = { amazon: 'Amazon', sephora: 'Sephora', yesstyle: 'Amazon' };
+const STORE_SEARCH: Record<Store, (q: string) => string> = {
+  amazon: (q) => `https://www.amazon.ca/s?k=${q}`,
+  sephora: (q) => `https://www.sephora.com/ca/en/search?keyword=${q}`,
+  // YesStyle links go live once their search format is checked; until then Amazon.ca.
+  yesstyle: (q) => `https://www.amazon.ca/s?k=${q}`,
+};
+const shopUrl = (brand: string, name: string, store: Store) => STORE_SEARCH[store](encodeURIComponent(`${brand} ${name}`));
 
 const R = (id: string, replaces: string, brand: string, name: string, category: ProductCategory, store: Store, sourceUrl: string, inci: string, why = PICK_WHY[replaces] ?? 'Our pick'): RealProduct => ({
   ...buildProduct({ id, brand, name, category, ingredients: inci, source: 'catalog' }),
   replaces,
-  store,
-  shopUrl: shopUrl(brand, name),
+  store: storeFor(brand, store),
+  shopUrl: shopUrl(brand, name, storeFor(brand, store)),
   sourceUrl,
   why,
 });
@@ -192,15 +213,18 @@ const PICKS: RealProduct[] = [
     'Argania Spinosa Kernel Oil'),
 ];
 
-const ALTERNATIVES: RealProduct[] = ALTERNATIVE_ROWS.map(([replaces, id, brand, name, category, why, sourceUrl, inci]) =>
+const FROM_ROWS: RealProduct[] = ALTERNATIVE_ROWS.map(([replaces, id, brand, name, category, why, sourceUrl, inci]) =>
   R(id, replaces, brand, name, category, 'amazon', sourceUrl, inci, why),
 );
+/** Face makeup steps keep their pick with their options: its id is r-<step>. */
+const isPick = (p: RealProduct) => p.id === `r-${p.replaces}`;
+const ALL_PICKS = [...PICKS, ...FROM_ROWS.filter(isPick)];
 
 /** Our picks first, then the other options. */
-export const REAL_PRODUCTS: RealProduct[] = [...PICKS, ...ALTERNATIVES];
+export const REAL_PRODUCTS: RealProduct[] = [...ALL_PICKS, ...FROM_ROWS.filter((p) => !isPick(p))];
 
 const byId = new Map(REAL_PRODUCTS.map((p) => [p.id, p]));
-const byReplaces = new Map(PICKS.map((p) => [p.replaces, p]));
+const byReplaces = new Map(ALL_PICKS.map((p) => [p.replaces, p]));
 export const realById = (id: string) => byId.get(id);
 /** The real product recommended in place of a sample formula (or the sample's own id). */
 export const realFor = (sampleId: string) => byReplaces.get(sampleId)?.id ?? sampleId;

@@ -9,12 +9,14 @@ import {
   type SkinConcern,
   type SkinType,
   type Experience,
+  type MakeupItem,
 } from '../skinQuiz';
 import { recommendHairRoutine, type CurlPattern, type Scalp, type Thickness, type HairConcern } from '../hairQuiz';
 
 const SKIN: SkinType[] = ['oily', 'dry', 'combination', 'normal'];
 const CONCERNS: SkinConcern[] = ['acne', 'dark_spots', 'aging', 'redness', 'texture', 'pores', 'dullness', 'dehydrated'];
 const EXP: Experience[] = ['beginner', 'some', 'experienced'];
+const MAKEUP_SETS: MakeupItem[][] = [[], ['base'], ['concealer'], ['powder', 'blush'], ['concealer', 'blush', 'setting'], ['base', 'concealer', 'powder', 'blush', 'setting']];
 
 /** All concern combinations of size 0–3 (the quiz allows up to 3). */
 function concernSets(): SkinConcern[][] {
@@ -36,10 +38,10 @@ describe('skin questionnaire', () => {
       for (const sensitive of [true, false])
         for (const concerns of concernSets())
           for (const experience of EXP)
-            for (const wearsMakeup of [true, false])
+            for (const makeup of MAKEUP_SETS)
               for (const minimal of [true, false])
               for (const pregnant of [true, false]) {
-                const answers: SkinAnswers = { skinType, sensitive, concerns, experience, wearsMakeup, minimal, pregnant };
+                const answers: SkinAnswers = { skinType, sensitive, concerns, experience, wearsMakeup: makeup.length > 0, makeup, minimal, pregnant };
                 const { am, pm } = recommendationToRoutine(recommendSkinRoutine(answers));
                 const amProducts = am.map((id) => seedById(id)!);
                 for (const [slot, ids] of [['am', am], ['pm', pm]] as const) {

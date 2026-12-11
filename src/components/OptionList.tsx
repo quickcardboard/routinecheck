@@ -1,4 +1,4 @@
-import type { RealProduct } from '../data/realProducts';
+import { STORE_LABEL, type RealProduct } from '../data/realProducts';
 import type { StepOptions } from '../lib/recommend/options';
 
 /**
@@ -40,8 +40,8 @@ export function OptionList({
                       Use
                     </button>
                   ))}
-                <a className="shop-link" href={p.shopUrl} target="_blank" rel="noopener noreferrer sponsored">
-                  Shop
+                <a className="shop-link" href={p.shopUrl} target="_blank" rel="noopener noreferrer sponsored" aria-label={`Shop ${p.brand} ${p.name} at ${STORE_LABEL[p.store]}`}>
+                  {STORE_LABEL[p.store]}
                 </a>
               </div>
             </li>

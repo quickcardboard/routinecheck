@@ -5,7 +5,7 @@ import { analyzeRoutine, type AnalysisContext } from '../../engine/conflictEngin
 import { stepOptions } from '../options';
 import type { Slot } from '../../engine/types';
 import type { HairProfile } from '../../engine/hair';
-import { recommendSkinRoutine, recommendationToRoutine, type SkinAnswers, type SkinConcern, type SkinType, type Experience } from '../skinQuiz';
+import { recommendSkinRoutine, recommendationToRoutine, type SkinAnswers, type SkinConcern, type SkinType, type Experience, type MakeupItem } from '../skinQuiz';
 import { recommendHairRoutine, type CurlPattern, type Scalp, type Thickness, type HairConcern } from '../hairQuiz';
 
 /**
@@ -18,6 +18,7 @@ interface Case { ids: string[]; slot: Slot; ctx: AnalysisContext }
 const SKIN: SkinType[] = ['oily', 'dry', 'combination', 'normal'];
 const CONCERNS: SkinConcern[] = ['acne', 'dark_spots', 'aging', 'redness', 'texture', 'pores', 'dullness', 'dehydrated'];
 const EXP: Experience[] = ['beginner', 'some', 'experienced'];
+const MAKEUP_SETS: MakeupItem[][] = [[], ['base'], ['concealer'], ['powder', 'blush'], ['concealer', 'blush', 'setting'], ['base', 'concealer', 'powder', 'blush', 'setting']];
 
 function concernSets(): SkinConcern[][] {
   const out: SkinConcern[][] = [[]];
@@ -37,10 +38,10 @@ function skinCases(): Case[] {
     for (const sensitive of [true, false])
       for (const concerns of concernSets())
         for (const experience of EXP)
-          for (const wearsMakeup of [true, false])
+          for (const makeup of MAKEUP_SETS)
             for (const minimal of [true, false])
               for (const pregnant of [true, false]) {
-                const answers: SkinAnswers = { skinType, sensitive, concerns, experience, wearsMakeup, minimal, pregnant };
+                const answers: SkinAnswers = { skinType, sensitive, concerns, experience, wearsMakeup: makeup.length > 0, makeup, minimal, pregnant };
                 const { am, pm } = recommendationToRoutine(recommendSkinRoutine(answers));
                 const amProducts = am.map((id) => catalogById(id)!);
                 for (const [slot, ids] of [['am', am], ['pm', pm]] as const) {
@@ -84,7 +85,7 @@ function thinSteps(cases: Case[]): string[] {
     base.forEach((pick, i) => {
       if (!optionsFor(pick.id).length) return;
       const o = stepOptions(base, i, c.slot, c.ctx);
-      if (o.fit[0]?.id !== pick.id || o.fit.length < 2) thin.add(`${pick.id}: ${o.fit.length} in ${c.ids.join(' ')}`);
+      if (!o.fit.some((p) => p.id === pick.id) || o.fit.length < 2) thin.add(`${pick.id}: ${o.fit.length} in ${c.ids.join(' ')}`);
     });
   }
   return [...thin];

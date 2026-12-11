@@ -15,7 +15,7 @@ import type { RoutineStore } from '../lib/store';
 import { HAIR_QUESTIONS, recommendHairRoutine } from '../lib/recommend/hairQuiz';
 import { recommendSkinRoutine, SKIN_QUESTIONS } from '../lib/recommend/skinQuiz';
 import { catalogById } from '../data/catalog';
-import { optionsFor, stepLabel, type RealProduct } from '../data/realProducts';
+import { optionsFor, realById, stepLabel, STORE_LABEL, type RealProduct } from '../data/realProducts';
 import { stepOptions } from '../lib/recommend/options';
 import { whyForHair, whyForSkin } from '../lib/recommend/whyForYou';
 import { OptionList } from './OptionList';
@@ -197,7 +197,9 @@ export function RoutineScreen({
                       <div className="card-brand">
                         {product.brand}
                         {product.shopUrl && (
-                          <a className="shop-link" href={product.shopUrl} target="_blank" rel="noopener noreferrer sponsored">Shop</a>
+                          <a className="shop-link" href={product.shopUrl} target="_blank" rel="noopener noreferrer sponsored">
+                            {realById(product.id) ? STORE_LABEL[realById(product.id)!.store] : 'Shop'}
+                          </a>
                         )}
                       </div>
                     </>

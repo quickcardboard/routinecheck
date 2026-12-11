@@ -42,9 +42,14 @@ describe('makeup order', () => {
     expect(run(['silicone-spf', 'silicone-foundation', 'setting-spray', 'lipstick', 'mascara'])).toEqual([]);
   });
 
-  it('blush and powder may go in either order', () => {
-    expect(run(['silicone-spf', 'silicone-foundation', 'loose-powder', 'cream-blush'])).toEqual([]);
+  it('powder blush and powder may go in either order', () => {
+    expect(run(['silicone-spf', 'silicone-foundation', 'loose-powder', 'powder-blush'])).toEqual([]);
+    expect(run(['silicone-spf', 'silicone-foundation', 'powder-blush', 'loose-powder'])).toEqual([]);
+  });
+
+  it('cream blush goes on before powder', () => {
     expect(run(['silicone-spf', 'silicone-foundation', 'cream-blush', 'loose-powder'])).toEqual([]);
+    expect(run(['silicone-spf', 'silicone-foundation', 'loose-powder', 'cream-blush']).map((c) => c.title)).toEqual(['Cream blush or bronzer over powder']);
   });
 
   it('flags skincare over eye or lip makeup', () => {

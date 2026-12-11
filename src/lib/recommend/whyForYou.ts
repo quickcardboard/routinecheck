@@ -1,6 +1,7 @@
 import type { HairProfile } from '../engine/hair';
 import { ANTI_DANDRUFF, hasBuildupSilicone, hasProtein, hasSulfate, highDryingAlcohol } from '../engine/hair';
 import type { Product } from '../engine/types';
+import { isCreamBlush } from '../engine/conflictEngine';
 import type { SkinAnswers } from './skinQuiz';
 
 /**
@@ -9,7 +10,9 @@ import type { SkinAnswers } from './skinQuiz';
  * up. Undefined when nothing specific applies (show the product's tag instead).
  */
 const has = (p: Product, re: RegExp) => p.rawIngredients.some((i) => re.test(i));
-const FRAGRANCE = /^(fragrance|parfum|aroma)$|(leaf|peel|flower|fruit|seed) oil$|^(linalool|limonene|citronellol|geraniol|citral|eugenol)$/;
+/** Fragrance, its common allergens, and fragrant essential oils (not plain seed oils like sunflower). */
+const FRAGRANCE = /^(fragrance|parfum|aroma|flavor)$|^(linalool|limonene|citronellol|geraniol|citral|eugenol|coumarin|hexyl cinnamal|benzyl salicylate|benzyl alcohol)$|(peel|leaf|flower|herb|bark|zest) oil$|lavandula|citrus (aurantium|limon|sinensis|grandis|paradisi|bergamia)|mentha|eucalyptus|melaleuca|cananga|pelargonium|cymbopogon|rosmarinus|menthol/;
+export const hasFragrance = (p: Product) => p.rawIngredients.some((i) => FRAGRANCE.test(i));
 const CERAMIDE = /^ceramide|phytosphingosine|^cholesterol$/;
 /** The first soothing ingredient on the list, by its everyday name. */
 const SOOTHERS: [RegExp, string][] = [
@@ -32,7 +35,7 @@ export function whyForSkin(p: Product, a: SkinAnswers): string | undefined {
   const g = new Set(p.activeGroups);
   const has2 = (...k: string[]) => k.find((x) => g.has(x as never));
   const c = new Set(a.concerns);
-  const fragranceFree = !has(p, FRAGRANCE);
+  const fragranceFree = !hasFragrance(p);
   const lines: string[] = [];
 
   if (a.pregnant && g.has('azelaic_acid')) lines.push('Azelaic acid is a common pregnancy-friendly choice');
@@ -46,6 +49,17 @@ export function whyForSkin(p: Product, a: SkinAnswers): string | undefined {
     if (soother) lines.push(`${soother} ${soother.endsWith("s") ? "help" : "helps"} calm your redness`);
   }
   if (p.category === 'sunscreen' && a.wearsMakeup && p.baseType === 'silicone') lines.push('Smooth, primer-like base under your makeup');
+  // Face makeup: texture and finish for this skin.
+  const dry = a.skinType === 'dry' || c.has('dehydrated');
+  const oily = a.skinType === 'oily' || a.skinType === 'combination';
+  if (p.category === 'foundation_concealer' && /conceal/i.test(p.name))
+    lines.push(p.baseType === 'silicone' ? 'Silicone base, the same as most sunscreens it sits on' : 'Water-based, so it won’t pill over a water-based sunscreen');
+  if (p.category === 'blush_bronzer' && isCreamBlush(p) && dry) lines.push('Cream texture won’t cling to your dry patches');
+  if (p.category === 'blush_bronzer' && !isCreamBlush(p) && oily) lines.push('Powder blush lasts longer on your oily skin');
+  if (p.category === 'powder' && oily) lines.push('Sets your base and controls shine on oily skin');
+  if (p.category === 'powder' && dry) lines.push('Fine enough to dust on just where you shine');
+  if (p.category === 'setting_spray' && dry && !highDryingAlcohol(p)) lines.push('No drying alcohol up top, kinder to your dry skin');
+  if (p.category === 'setting_spray' && oily && highDryingAlcohol(p)) lines.push('Holds your makeup through oil and heat');
   if (p.category === 'sunscreen' && a.sensitive && g.has('mineral_uv_filter')) lines.push('Mineral filters, often easier on sensitive skin');
   if ((a.skinType === 'dry' || c.has('dehydrated')) && has(p, CERAMIDE)) lines.push('Ceramides to support your dry skin’s barrier');
   if ((a.skinType === 'dry' || c.has('dehydrated')) && has(p, /hyaluron/)) lines.push('Hyaluronic acid for your dehydrated skin');

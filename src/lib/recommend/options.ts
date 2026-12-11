@@ -1,6 +1,7 @@
 import { optionsFor, type RealProduct } from '../../data/realProducts';
 import { analyzeRoutine, type AnalysisContext } from '../engine/conflictEngine';
 import type { Product, Slot } from '../engine/types';
+import { hasFragrance } from './whyForYou';
 
 /** How many options a step shows. */
 export const MAX_OPTIONS = 5;
@@ -18,6 +19,9 @@ export interface StepOptions {
  * be a fine pick on its own and still pill under a water-based tint.
  */
 export function stepOptions(routine: Product[], index: number, slot: Slot, ctx: AnalysisContext): StepOptions {
+  // Sensitive skin: fragrance-free options first (otherwise our order stands).
+  const rank = (ps: RealProduct[]) =>
+    ctx.skin?.sensitive ? [...ps.filter((p) => !hasFragrance(p)), ...ps.filter((p) => hasFragrance(p))] : ps;
   const all = optionsFor(routine[index].id);
   if (!all.length) return { fit: [], hidden: 0 };
   const titles = (ps: Product[]) => new Set(analyzeRoutine(ps, slot, undefined, ctx).conflicts.map((c) => c.title));
@@ -29,5 +33,5 @@ export function stepOptions(routine: Product[], index: number, slot: Slot, ctx: 
     for (const t of titles([...others.slice(0, index), o, ...others.slice(index)])) if (!baseline.has(t)) return false;
     return true;
   });
-  return { fit: ok.slice(0, MAX_OPTIONS), hidden: all.length - ok.length };
+  return { fit: rank(ok).slice(0, MAX_OPTIONS), hidden: all.length - ok.length };
 }

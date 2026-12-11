@@ -23,8 +23,9 @@ type Kind = 'skin' | 'hair';
 type Question = { q: string; options: readonly { value: unknown; label: string; emoji: string }[] };
 type AnyAnswers = Record<string, unknown>;
 
-const MULTI = new Set(['concerns']);
-const MAX_MULTI: Record<Kind, number> = { skin: 3, hair: 6 };
+const MULTI = new Set(['concerns', 'makeup']);
+/** Most you can pick: 3 skin concerns keep the routine focused; makeup and hair have no limit. */
+const maxMulti = (kind: Kind, key: string) => (kind === 'skin' && key === 'concerns' ? 3 : 6);
 
 function Stepper({
   kind,
@@ -63,7 +64,7 @@ function Stepper({
               className={`quiz-option ${isOn ? 'on' : ''}`}
               onClick={() => {
                 if (multi) {
-                  const list = isOn ? selected.filter((v) => v !== o.value) : [...selected, o.value].slice(-MAX_MULTI[kind]);
+                  const list = isOn ? selected.filter((v) => v !== o.value) : [...selected, o.value].slice(-maxMulti(kind, key));
                   setAnswers({ ...answers, [key]: list });
                 } else {
                   const a = { ...answers, [key]: o.value };
@@ -175,8 +176,10 @@ export function QuizScreen({
       {kind === 'skin' && !skinRec && (
         <Stepper key={`s${run}`} kind="skin" questions={SKIN_QUESTIONS as unknown as Record<string, Question>} onDone={(a) => {
           // The answers also tune the checks (and unlock the score) on the Skin & Makeup tab.
-          setSkin(a as unknown as SkinAnswers);
-          store.setSkinProfile(a as unknown as SkinAnswers);
+          const makeup = (a.makeup ?? []) as SkinAnswers['makeup'];
+          const answers = { ...a, makeup, wearsMakeup: !!makeup?.length } as unknown as SkinAnswers;
+          setSkin(answers);
+          store.setSkinProfile(answers);
         }} />
       )}
       {kind === 'skin' && skinRec && (
@@ -256,7 +259,7 @@ export function QuizScreen({
       {(skinRec || hairRec) && (
         <p className="disclaimer">
           Options are real products, ranked for your answers, and each one passes every check in this app with the rest of
-          your routine. Shop opens a store search.
+          your routine. The store button opens a search at Sephora or Amazon.ca.
           Formulas change and can differ by country, so check the label before you buy.
         </p>
       )}

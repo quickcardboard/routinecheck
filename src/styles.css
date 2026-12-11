@@ -34,7 +34,7 @@ body {
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 
-.app { max-width: 480px; margin: 0 auto; padding: 0 16px calc(96px + env(safe-area-inset-bottom)); }
+.app { max-width: 480px; margin: 0 auto; padding: 0 16px calc(160px + env(safe-area-inset-bottom)); }
 
 /* ---------- Header ---------- */
 .top { position: relative; padding: calc(18px + env(safe-area-inset-top)) 4px 6px; text-align: center; }

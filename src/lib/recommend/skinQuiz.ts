@@ -14,12 +14,17 @@ export type SkinConcern =
   | 'dehydrated';
 export type Experience = 'beginner' | 'some' | 'experienced';
 
+export type MakeupItem = 'base' | 'concealer' | 'powder' | 'blush' | 'setting';
+
 export interface SkinAnswers {
   skinType: SkinType;
   sensitive: boolean;
   concerns: SkinConcern[];
   experience: Experience;
+  /** Wears any face makeup most days. */
   wearsMakeup: boolean;
+  /** Which face makeup. Optional only for answers saved before this question (then foundation if wearsMakeup). */
+  makeup?: MakeupItem[];
   minimal: boolean;
   /** Pregnant, trying or breastfeeding. Optional only for answers saved before this question. */
   pregnant?: boolean;
@@ -78,11 +83,14 @@ export const SKIN_QUESTIONS = {
       { value: 'experienced', label: 'Use them regularly' },
     ],
   },
-  wearsMakeup: {
-    q: 'Do you wear foundation or skin tint most days?',
+  makeup: {
+    q: 'Which face makeup do you wear most days? Pick all that apply, or skip if none.',
     options: [
-      { value: true, label: 'Yes' },
-      { value: false, label: 'No' },
+      { value: 'base', label: 'Foundation or skin tint' },
+      { value: 'concealer', label: 'Concealer' },
+      { value: 'powder', label: 'Powder' },
+      { value: 'blush', label: 'Blush or bronzer' },
+      { value: 'setting', label: 'Setting spray' },
     ],
   },
   minimal: {
@@ -118,6 +126,9 @@ const step = (
  * per routine, retinoids/acids only at night, SPF every morning, sunscreen
  * base matched to makeup base to avoid pilling.
  */
+/** Which face makeup someone wears (answers saved before the makeup question: foundation if they wore makeup). */
+export const makeupOf = (a: SkinAnswers): MakeupItem[] => a.makeup ?? (a.wearsMakeup ? ['base'] : []);
+
 export function recommendSkinRoutine(a: SkinAnswers): SkinRecommendation {
   const has = (c: SkinConcern) => a.concerns.includes(c);
   const dryish = a.skinType === 'dry' || has('dehydrated');
@@ -176,16 +187,41 @@ export function recommendSkinRoutine(a: SkinAnswers): SkinRecommendation {
   am.push(sunscreen);
 
   // ---------- Makeup: match base to sunscreen ----------
-  if (a.wearsMakeup) {
-    const spfBase = catalogById(sunscreen.productId)!.baseType;
+  const mk = makeupOf(a);
+  const spfBase = catalogById(sunscreen.productId)!.baseType;
+  if (mk.includes('base')) {
     if (spfBase === 'silicone') {
       if (!a.minimal) am.push(step('silicone-primer', 'Silicone primer — matches your silicone sunscreen.', { label: 'Primer (optional)' }));
-      am.push(step('silicone-foundation', 'Silicone-based foundation (dimethicone / cyclopentasiloxane near the top) to avoid pilling over your SPF.'));
+      am.push(step('silicone-foundation', 'Silicone-based foundation (dimethicone / cyclopentasiloxane near the top) to avoid pilling over your SPF.', { label: 'Foundation' }));
       notes.push('Your sunscreen is silicone-based, so we matched silicone makeup on top — water-based makeup is the #1 cause of pilling over silicone SPF.');
     } else {
-      am.push(step('water-foundation', 'Water-based skin tint (water first, no silicones in the top 5). Let SPF set 2 minutes first.'));
+      am.push(step('water-foundation', 'Water-based skin tint (water first, no silicones in the top 5). Let SPF set 2 minutes first.', { label: 'Skin tint' }));
     }
   }
+  if (mk.includes('concealer')) {
+    // Matched to what's under it, like foundation: most liquid concealers are silicone-based.
+    am.push(
+      spfBase === 'silicone'
+        ? step('silicone-concealer', 'Silicone-based concealer, to match your silicone sunscreen. Dab it on where you need it.', { label: 'Concealer' })
+        : step('water-concealer', 'Water-based concealer (no silicones near the top), to match your sunscreen. Pat, don’t rub.', { label: 'Concealer' }),
+    );
+  }
+  // Cream blush before powder, powder blush after it.
+  const powderBlush = oilyish || a.skinType === 'normal' && mk.includes('powder');
+  if (mk.includes('blush') && !powderBlush)
+    am.push(step('cream-blush', 'Cream or liquid blush: blends into skin and doesn’t cling to dry patches. Before any powder.', { label: 'Blush' }));
+  if (mk.includes('powder'))
+    am.push(step('loose-powder', dryish
+      ? 'A light dusting of fine, translucent powder, only where you get shiny.'
+      : 'Fine, translucent setting powder to control shine and set your base.', { label: 'Powder' }));
+  if (mk.includes('blush') && powderBlush)
+    am.push(step('powder-blush', 'Powder blush, applied over your powder so it blends instead of grabbing.', { label: 'Blush' }));
+  if (mk.includes('setting'))
+    am.push(oilyish
+      ? step('setting-spray', 'Long-wear setting spray: holds makeup through oil and heat. Last step.', { label: 'Setting spray' })
+      : step('hydrating-mist', 'Hydrating setting mist with no drying alcohol near the top. Last step.', { label: 'Setting spray' }));
+  if (mk.length && !mk.includes('base') && (mk.includes('concealer') || mk.includes('blush')))
+    notes.push('Let your sunscreen set for 2 minutes before makeup, so it doesn’t move or pill.');
 
   // ---------- PM: one primary active ----------
   let primary: RecommendedStep | null = null;
