@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { useEffect, Fragment, useMemo, useState } from 'react';
 import { PRESETS } from '../data/presets';
 import { analyzeRoutine, SEVERITY_RANK } from '../lib/engine/conflictEngine';
 import {
@@ -9,9 +9,10 @@ import {
   SLOT_LABEL,
   type Area,
   type ConflictResult,
+  type Product,
   type Slot,
 } from '../lib/engine/types';
-import type { RoutineStore } from '../lib/store';
+import type { AddResult, RoutineStore } from '../lib/store';
 import { HAIR_QUESTIONS, recommendHairRoutine } from '../lib/recommend/hairQuiz';
 import { recommendSkinRoutine, SKIN_QUESTIONS } from '../lib/recommend/skinQuiz';
 import { catalogById } from '../data/catalog';
@@ -25,6 +26,18 @@ import { BaseBadge, ScoreRing, SEVERITY_STYLE, verdict } from './ui';
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, DropIcon, MoonIcon, PlusIcon, SparkleIcon, SunIcon } from './icons';
 
 const SLOT_ICON: Record<Slot, (p: { size?: number }) => JSX.Element> = { am: SunIcon, pm: MoonIcon, wash: DropIcon, refresh: SparkleIcon };
+interface Notice {
+  slot: Slot;
+  text: string;
+  /** For two of a kind: the entry the Remove button takes out. */
+  removeKey?: string;
+  removeName?: string;
+}
+
+/** "sunscreen", "concealer", "toner / essence" → for "two sunscreens". */
+const kindLabel = (p: Product) =>
+  (/conceal/i.test(p.name) && p.category === 'foundation_concealer' ? 'concealer' : CATEGORY_LABEL[p.category]).toLowerCase();
+
 const SLOT_SHORT: Record<Slot, string> = { am: 'AM', pm: 'PM', wash: 'Wash day', refresh: 'In-between' };
 
 export function RoutineScreen({
@@ -50,6 +63,26 @@ export function RoutineScreen({
   const [openConflict, setOpenConflict] = useState<ConflictResult | null>(null);
   /** The card whose product options are open. */
   const [openOptions, setOpenOptions] = useState<string | null>(null);
+  /** What the last add did: replaced a quiz step, or doubled up a kind of product. */
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // A plain "took the place of" note goes away by itself; a question waits for an answer.
+  useEffect(() => {
+    if (!notice || notice.removeKey) return;
+    const t = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
+  const tellAdded = (res: AddResult, p: Product) => {
+    if (res.replaced) setNotice({ slot: res.slot, text: `${p.brand} ${p.name} took the place of the ${res.replaced}.` });
+    else if (res.duplicateOf) {
+      const old = store.allProducts.find((x) => x.id === res.duplicateOf!.productId);
+      setNotice({
+        slot: res.slot,
+        text: `Your ${SLOT_LABEL[res.slot].toLowerCase()} routine now has two ${kindLabel(p)}s: ${old ? `${old.brand} ${old.name}` : 'one already'} and ${p.brand} ${p.name}.`,
+        removeKey: res.duplicateOf.key,
+        removeName: old ? `the ${old.brand}` : 'the first one',
+      });
+    } else setNotice(null);
+  };
 
   const items = store.resolve(slot);
   const allHair = area === 'hair' ? HAIR_SLOTS.flatMap((s) => store.resolve(s).map((i) => i.product)) : undefined;
@@ -295,16 +328,44 @@ export function RoutineScreen({
         <PlusIcon size={18} /> Add product
       </button>
 
+      {notice && notice.slot === slot && (
+        <div className={`notice ${notice.removeKey ? 'ask' : ''}`} role="status">
+          <p>{notice.text}</p>
+          <div className="row">
+            {notice.removeKey ? (
+              <>
+                <button className="btn btn-ghost grow" onClick={() => setNotice(null)}>Keep both</button>
+                <button
+                  className="btn btn-primary grow"
+                  onClick={() => {
+                    store.remove(notice.slot, notice.removeKey!);
+                    setNotice(null);
+                  }}
+                >
+                  Remove {notice.removeName}
+                </button>
+              </>
+            ) : (
+              <button className="btn btn-ghost grow" onClick={() => setNotice(null)}>OK</button>
+            )}
+          </div>
+        </div>
+      )}
+
       {adding && (
         <AddSheet
           store={store}
           onClose={() => setAdding(false)}
           area={area}
           onAdd={(p) => {
-            const went = store.addProduct(slot, p);
+            const res = store.addProduct(slot, p);
+            const went = res.slot;
             setAdding(false);
             if (areaOfSlot(went) !== area) onAddedElsewhere(went);
-            else if (went !== slot) setSlot(went);
+            else {
+              if (went !== slot) setSlot(went);
+              tellAdded(res, p);
+            }
           }}
         />
       )}
@@ -316,7 +377,7 @@ export function RoutineScreen({
           preferred={preferred}
           onAdd={(productId) => {
             const p = catalogById(productId);
-            if (p) store.addProduct(slot, p);
+            if (p) tellAdded(store.addProduct(slot, p), p);
             setOpenConflict(null);
           }}
           onClose={() => setOpenConflict(null)}

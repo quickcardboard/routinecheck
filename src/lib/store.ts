@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CATALOG } from '../data/catalog';
+import { stepLabel } from '../data/realProducts';
+
+const stepLabelOf = (p: Product) => (stepLabel(p.id) ?? p.name).toLowerCase();
 import { areaOfCategory, areaOfSlot, CATEGORY_ORDER, isHair, type Product, type Slot } from './engine/types';
 import { autoSortRoutine } from './engine/conflictEngine';
 import { guessHairCategory, guessHairCategoryFromName, type HairProfile } from './engine/hair';
@@ -8,8 +11,20 @@ import type { SkinAnswers } from './recommend/skinQuiz';
 export interface RoutineEntry {
   key: string;
   productId: string;
-  /** From the quiz: a type of product, shown with options, until the user picks or adds their own. */
+  /** From the quiz: a type of product, shown with options, until the user picks one or adds their own. */
   suggested?: true;
+  /** From the quiz (suggested, or one of its options the user picked): their own product replaces it. */
+  fromQuiz?: true;
+}
+
+/** What adding a product did, for the message under the routine. */
+export interface AddResult {
+  slot: Slot;
+  key: string;
+  /** It took the place of this quiz step (product name). */
+  replaced?: string;
+  /** The routine already had this kind of product: the entry it doubles up with. */
+  duplicateOf?: RoutineEntry;
 }
 
 /** An example routine being previewed. It never touches the user's own routine. */
@@ -72,15 +87,28 @@ const STORAGE_KEY = 'routinecheck:v1';
 let n = 0;
 const newKey = () => `e${Date.now().toString(36)}${(n++).toString(36)}`;
 const entries = (ids: string[], suggested = false): RoutineEntry[] =>
-  ids.map((productId) => (suggested ? { key: newKey(), productId, suggested: true } : { key: newKey(), productId }));
+  ids.map((productId) => (suggested ? { key: newKey(), productId, suggested: true, fromQuiz: true } : { key: newKey(), productId }));
+
+const isConcealer = (p?: Product) => p?.category === 'foundation_concealer' && /conceal/i.test(`${p.name}`);
+/** The kind of product, for matching steps: concealer and foundation share a category but not a step. */
+const kindOf = (p?: Product) => (p ? `${p.category}${isConcealer(p) ? ':concealer' : ''}` : '');
+/** Same kind, but not an oil cleanser next to a water one: that's a double cleanse. */
+function doublesUp(a: Product, b: Product): boolean {
+  if (kindOf(a) !== kindOf(b)) return false;
+  const oily = (p: Product) => p.baseType === 'oil' || p.baseType === 'anhydrous';
+  return !(a.category === 'cleanser' && oily(a) !== oily(b));
+}
 
 /**
- * The quiz suggestion a newly added product takes the place of: same kind of
- * product, and the same base when there are two (an oil and a gel cleanser).
+ * The quiz step a newly added product takes the place of: same kind of product
+ * (a concealer replaces the concealer, not the foundation), still a suggestion
+ * before a step whose option was picked, and the same base when there are two
+ * (an oil and a gel cleanser). Never a product the user added themselves.
  */
-function suggestionFor(list: RoutineEntry[], product: Product, byId: Map<string, Product>): RoutineEntry | undefined {
-  const same = list.filter((e) => e.suggested && byId.get(e.productId)?.category === product.category);
-  return same.find((e) => byId.get(e.productId)?.baseType === product.baseType) ?? same[0];
+function quizStepFor(list: RoutineEntry[], product: Product, byId: Map<string, Product>): RoutineEntry | undefined {
+  const same = list.filter((e) => (e.fromQuiz || e.suggested) && kindOf(byId.get(e.productId)) === kindOf(product));
+  const base = (e: RoutineEntry) => byId.get(e.productId)?.baseType === product.baseType;
+  return same.find((e) => e.suggested && base(e)) ?? same.find((e) => e.suggested) ?? same.find(base) ?? same[0];
 }
 
 function load(): State {
@@ -139,16 +167,19 @@ export function useRoutineStore() {
      * example). Hair products go to the hair routine wherever they were added
      * from; returns the routine it went to.
      */
-    addProduct(current: Slot, product: Product): Slot {
+    addProduct(current: Slot, product: Product): AddResult {
       const slot = slotFor(product, current);
+      // Worked out from the routine as it is now, so the screen can say what happened.
+      const hit = quizStepFor(state[slot], product, byId);
+      const key = hit?.key ?? newKey();
+      const duplicateOf = hit ? undefined : state[slot].find((e) => { const p = byId.get(e.productId); return !!p && doublesUp(p, product); });
       setState((s) => {
         const custom = byId.has(product.id) ? s.custom : [product, ...s.custom];
-        // Your own product takes the place of the quiz's suggestion for that step
-        // (in the other skin routine too, when the same suggestion is there).
-        const hit = suggestionFor(s[slot], product, byId);
         if (hit) {
+          // Your own product takes the place of the quiz's step (in the other
+          // skin routine too, when the same quiz product is there).
           const swap = (l: RoutineEntry[]) =>
-            l.map((e) => (e.suggested && e.productId === hit.productId ? { key: e.key, productId: product.id } : e));
+            l.map((e) => ((e.fromQuiz || e.suggested) && e.productId === hit.productId ? { key: e.key, productId: product.id } : e));
           const other: Slot | undefined = slot === 'am' ? 'pm' : slot === 'pm' ? 'am' : undefined;
           return { ...s, demo: undefined, custom, [slot]: swap(s[slot]), ...(other ? { [other]: swap(s[other]) } : {}) };
         }
@@ -156,17 +187,18 @@ export function useRoutineStore() {
           ...s,
           demo: undefined,
           custom,
-          [slot]: insertInOrder(s[slot], { key: newKey(), productId: product.id }, product.defaultStepOrder, (id) => byId.get(id)?.defaultStepOrder ?? 0),
+          [slot]: insertInOrder(s[slot], { key, productId: product.id }, product.defaultStepOrder, (id) => byId.get(id)?.defaultStepOrder ?? 0),
         };
       });
-      return slot;
+      const old = hit && byId.get(hit.productId);
+      return { slot, key, duplicateOf, replaced: old ? (hit!.suggested ? stepLabelOf(old) : `${old.brand} ${old.name}`) : undefined };
     },
     /** Replace the user's own routine (the quiz does this after asking). */
     setRoutine: (slot: Slot, ids: string[], suggested = false) =>
       setState((s) => ({ ...s, demo: undefined, [slot]: entries(ids, suggested) })),
     /** Pick one of a step's options: it becomes the user's product for that step. */
     choose: (slot: Slot, key: string, productId: string) =>
-      update(slot, (l) => l.map((e) => (e.key === key ? { key: e.key, productId } : e))),
+      update(slot, (l) => l.map((e) => (e.key === key ? { key: e.key, productId, fromQuiz: true } : e))),
     remove: (slot: Slot, key: string) => update(slot, (l) => l.filter((e) => e.key !== key)),
     move: (slot: Slot, key: string, dir: -1 | 1) =>
       update(slot, (l) => {
