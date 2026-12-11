@@ -16,7 +16,7 @@ No AI and no backend: all analysis is deterministic TypeScript running on the ph
 
 | Method | How it works |
 | --- | --- |
-| **Scan** (default) | One automatic camera view. A barcode is decoded and looked up in [Open Beauty Facts](https://world.openbeautyfacts.org). At the same time the ingredient list is read continuously with on-device OCR (Tesseract.js, alternating two reading modes and merging frames). It finishes by itself once the list looks real. A barcode that isn't in the database is remembered with its scanned ingredients, so the next scan is instant. Reads **English, Korean (전성분) and Japanese (全成分)** labels: Auto mode tries each language, Korean/Japanese barcodes (880 / 45, 49) pick the language directly, and Korean/Japanese names are translated to standard English INCI (`src/lib/engine/cjkInci.ts`, ~570 names) before anything is saved. |
+| **Scan** (default) | One automatic camera view. A barcode is decoded and looked up in [Open Beauty Facts](https://world.openbeautyfacts.org). When an ingredient list comes into view (a header such as Ingredients / 전성분 / 成分, or recognizable names), the app takes one photo and reads it on the phone: first with **PaddleOCR** (PP-OCRv5 mobile, English + Japanese, via ONNX Runtime WebAssembly), then, if that read is short, with **Tesseract.js** passes (including Korean) that are merged in. Reading is capped at about 25 seconds. A shutter button takes the photo on demand, and the review screen shows the photo for comparison. A barcode that isn't in the database is remembered with its scanned ingredients, so the next scan is instant. Korean and Japanese names are translated to standard English INCI (`src/lib/engine/cjkInci.ts`) before anything is saved. |
 | Upload photo | Same OCR on a saved photo |
 | Search | Built-in library of generic **sample formulas** (`src/data/seedProducts.ts`) |
 | Paste | Paste any INCI list from a retailer or brand site |
@@ -35,6 +35,8 @@ npm run build    # static site in dist/ — host on Netlify, Vercel, Cloudflare 
 ```
 
 The camera (barcode and label scanning) only works over **HTTPS** or on `localhost`, so test scanning on a deployed URL.
+
+`npm run dev` and `npm run build` first prepare the OCR assets: Tesseract files are copied from `node_modules`, and the PaddleOCR models are downloaded from PaddlePaddle's official model host and checked against pinned SHA-256 checksums (`scripts/fetch-paddle-models.mjs`). The app then serves everything itself; nothing is uploaded when scanning. The first scan downloads about 35 MB of OCR engine and models, which the browser caches.
 
 ## Project layout
 

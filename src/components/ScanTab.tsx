@@ -4,6 +4,7 @@ import { hasCjk } from '../lib/engine/cjkInci';
 import { FlashlightIcon, ImageIcon } from './icons';
 import type { Product } from '../lib/engine/types';
 import { lookupBarcode } from '../lib/scan/barcode';
+import { prewarmPaddle } from '../lib/scan/paddle';
 import {
   OCR_LANG_LABEL,
   analyzePhoto,
@@ -173,7 +174,8 @@ export function ScanTab({
 
   useEffect(() => {
     cancelledRef.current = false;
-    prewarmOcr(); // load the OCR engine while the camera starts
+    prewarmOcr(); // load the OCR engines while the camera starts
+    prewarmPaddle();
     let stopBarcode: (() => void) | undefined;
 
     const handleBarcode = async (code: string) => {

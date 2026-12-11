@@ -1,0 +1,265 @@
+/**
+ * On-device PaddleOCR (PP-OCRv5 mobile, Apache-2.0) running in ONNX Runtime
+ * WebAssembly. Reads English and Japanese (plus Chinese) in one pass and copes
+ * with glossy, curved or low-contrast packaging far better than Tesseract.
+ * Models are served from our own /paddle folder (scripts/fetch-paddle-models.mjs).
+ *
+ * Pipeline: text detection (DB) → one box per text line (rotation-aware) →
+ * line recognition (CTC) → lines in reading order.
+ */
+import type { InferenceSession, Tensor } from 'onnxruntime-web';
+
+type Ort = typeof import('onnxruntime-web/wasm');
+interface Engine {
+  ort: Ort;
+  det: InferenceSession;
+  rec: InferenceSession;
+  chars: string[];
+}
+
+let loading: Promise<Engine> | null = null;
+let ready = false;
+
+/** Load the engine and models (about 20 MB, cached by the browser after the first time). */
+export function loadPaddle(): Promise<Engine> {
+  loading ??= (async () => {
+    const ort = await import('onnxruntime-web/wasm');
+    const base = new URL('./', document.baseURI).href;
+    ort.env.wasm.wasmPaths = `${base}ort/`;
+    ort.env.logLevel = 'error';
+    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+    const opts: InferenceSession.SessionOptions = { executionProviders: ['wasm'], graphOptimizationLevel: 'all', logSeverityLevel: 3 };
+    const [det, rec, dict] = await Promise.all([
+      ort.InferenceSession.create(`${base}paddle/det.onnx`, opts),
+      ort.InferenceSession.create(`${base}paddle/rec.onnx`, opts),
+      fetch(`${base}paddle/rec_dict.json`).then((r) => {
+        if (!r.ok) throw new Error('dictionary missing');
+        return r.json() as Promise<string[]>;
+      }),
+    ]);
+    ready = true;
+    return { ort, det, rec, chars: ['', ...dict, ' '] };
+  })().catch((e) => {
+    loading = null;
+    throw e;
+  });
+  return loading;
+}
+
+export const paddleReady = () => ready;
+export const prewarmPaddle = () => void loadPaddle().catch(() => {});
+
+type Crop = { x: number; y: number; w: number; h: number };
+type Source = CanvasImageSource & { width: number; height: number };
+
+const DET_LIMIT = 1600; // longest side fed to the detector (small images are scaled up to it)
+const SRC_LIMIT = 2400; // longest side kept for reading the lines
+
+function toCanvas(source: Source, crop: Crop = { x: 0, y: 0, w: 1, h: 1 }, limit: number): HTMLCanvasElement {
+  const sx = Math.round(source.width * crop.x);
+  const sy = Math.round(source.height * crop.y);
+  const sw = Math.round(source.width * crop.w);
+  const sh = Math.round(source.height * crop.h);
+  const scale = Math.min(1, limit / Math.max(sw, sh));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * scale));
+  c.height = Math.max(1, Math.round(sh * scale));
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c;
+}
+
+/** Pixels → float tensor in BGR channel order (as the Paddle models were trained). */
+function tensorFrom(ort: Ort, img: ImageData, mean: number[], std: number[]): Tensor {
+  const { width: w, height: h, data } = img;
+  const n = w * h;
+  const f = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) {
+    const r = data[i * 4] / 255;
+    const g = data[i * 4 + 1] / 255;
+    const b = data[i * 4 + 2] / 255;
+    f[i] = (b - mean[0]) / std[0];
+    f[n + i] = (g - mean[1]) / std[1];
+    f[2 * n + i] = (r - mean[2]) / std[2];
+  }
+  return new ort.Tensor('float32', f, [1, 3, h, w]);
+}
+
+interface Box {
+  cx: number;
+  cy: number;
+  w: number; // along the text direction
+  h: number;
+  angle: number; // radians
+}
+
+/** Text detection: probability map → one rotated box per text line. */
+async function detect(e: Engine, src: HTMLCanvasElement): Promise<Box[]> {
+  const scale = Math.min(2.5, DET_LIMIT / Math.max(src.width, src.height));
+  const W = Math.max(32, Math.round((src.width * scale) / 32) * 32);
+  const H = Math.max(32, Math.round((src.height * scale) / 32) * 32);
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0, W, H);
+  const input = tensorFrom(e.ort, ctx.getImageData(0, 0, W, H), [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]);
+  const out = await e.det.run({ [e.det.inputNames[0]]: input });
+  const prob = out[e.det.outputNames[0]].data as Float32Array;
+
+  const seen = new Uint8Array(W * H);
+  const stack: number[] = [];
+  const boxes: Box[] = [];
+  const kx = src.width / W;
+  const ky = src.height / H;
+  for (let start = 0; start < W * H; start++) {
+    if (seen[start] || prob[start] <= 0.3) continue;
+    // Flood-fill one component, collecting moments for its orientation.
+    const pix: number[] = [];
+    let sumP = 0;
+    let sx = 0;
+    let sy = 0;
+    stack.push(start);
+    seen[start] = 1;
+    while (stack.length) {
+      const p = stack.pop()!;
+      pix.push(p);
+      sumP += prob[p];
+      const x = p % W;
+      const y = (p - x) / W;
+      sx += x;
+      sy += y;
+      const nb = [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, y > 0 ? p - W : -1, y < H - 1 ? p + W : -1];
+      for (const q of nb) {
+        if (q >= 0 && !seen[q] && prob[q] > 0.3) {
+          seen[q] = 1;
+          stack.push(q);
+        }
+      }
+    }
+    if (pix.length < 10 || sumP / pix.length < 0.6) continue;
+    const mx = sx / pix.length;
+    const my = sy / pix.length;
+    let cxx = 0;
+    let cyy = 0;
+    let cxy = 0;
+    for (const p of pix) {
+      const dx = (p % W) - mx;
+      const dy = Math.floor(p / W) - my;
+      cxx += dx * dx;
+      cyy += dy * dy;
+      cxy += dx * dy;
+    }
+    let angle = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+    if (Math.abs(angle) < (2 * Math.PI) / 180) angle = 0;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    let u0 = Infinity;
+    let u1 = -Infinity;
+    let v0 = Infinity;
+    let v1 = -Infinity;
+    for (const p of pix) {
+      const dx = (p % W) - mx;
+      const dy = Math.floor(p / W) - my;
+      const u = dx * cos + dy * sin;
+      const v = -dx * sin + dy * cos;
+      if (u < u0) u0 = u;
+      if (u > u1) u1 = u;
+      if (v < v0) v0 = v;
+      if (v > v1) v1 = v;
+    }
+    let bw = u1 - u0 + 1;
+    let bh = v1 - v0 + 1;
+    if (Math.min(bw, bh) < 3) continue;
+    // "Unclip": the detector marks a shrunken core of each line; grow it back.
+    const d = (bw * bh * 1.6) / (2 * (bw + bh));
+    bw += 2 * d;
+    bh += 2 * d;
+    const ucx = mx + ((u0 + u1) / 2) * cos - ((v0 + v1) / 2) * sin;
+    const ucy = my + ((u0 + u1) / 2) * sin + ((v0 + v1) / 2) * cos;
+    boxes.push({ cx: ucx * kx, cy: ucy * ky, w: bw * kx, h: bh * ky, angle });
+  }
+  return boxes;
+}
+
+/** Recognize one line: rotate it level, scale to 48 px high, greedy CTC decode. */
+async function recognize(e: Engine, src: HTMLCanvasElement, b: Box): Promise<{ text: string; conf: number }> {
+  let { w, h, angle } = b;
+  if (h > w * 1.5) {
+    // vertical box: read it turned sideways
+    [w, h] = [h, w];
+    angle += Math.PI / 2;
+  }
+  const H = 48;
+  const W = Math.min(3200, Math.max(16, Math.round((H * w) / h)));
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.scale(W / w, H / h);
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(-angle);
+  ctx.drawImage(src, -b.cx, -b.cy);
+  const input = tensorFrom(e.ort, ctx.getImageData(0, 0, W, H), [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]);
+  const out = await e.rec.run({ [e.rec.inputNames[0]]: input });
+  const t = out[e.rec.outputNames[0]];
+  const [, steps, classes] = t.dims as number[];
+  const data = t.data as Float32Array;
+  let text = '';
+  let prev = 0;
+  let confSum = 0;
+  let confN = 0;
+  for (let s = 0; s < steps; s++) {
+    let best = 0;
+    let bestP = -Infinity;
+    for (let k = 0; k < classes; k++) {
+      const v = data[s * classes + k];
+      if (v > bestP) {
+        bestP = v;
+        best = k;
+      }
+    }
+    if (best !== 0 && best !== prev) {
+      text += e.chars[best] ?? '';
+      confSum += bestP;
+      confN++;
+    }
+    prev = best;
+  }
+  return { text, conf: confN ? confSum / confN : 0 };
+}
+
+/**
+ * Read all text in an image (or a fractional crop of it). Lines come back in
+ * reading order, one per line, so the ingredient parser can treat it like any
+ * other OCR text.
+ */
+export async function paddleRead(source: Source, crop?: Crop, isCancelled?: () => boolean): Promise<string> {
+  const e = await loadPaddle();
+  const src = toCanvas(source, crop, SRC_LIMIT);
+  const boxes = await detect(e, src);
+  const lines: { cy: number; h: number; parts: { x: number; text: string }[] }[] = [];
+  const read: { b: Box; text: string }[] = [];
+  for (const b of boxes) {
+    if (isCancelled?.()) break;
+    const { text, conf } = await recognize(e, src, b);
+    if (text.trim() && conf > 0.5) read.push({ b, text });
+  }
+  read.sort((a, z) => a.b.cy - z.b.cy);
+  for (const { b, text } of read) {
+    const line = lines.find((l) => Math.abs(l.cy - b.cy) < Math.min(l.h, b.h) * 0.5);
+    if (line) line.parts.push({ x: b.cx, text });
+    else lines.push({ cy: b.cy, h: b.h, parts: [{ x: b.cx, text }] });
+  }
+  return lines
+    .sort((a, z) => a.cy - z.cy)
+    .map((l) =>
+      l.parts
+        .sort((a, z) => a.x - z.x)
+        .map((p) => p.text)
+        .join(' '),
+    )
+    .join('\n');
+}

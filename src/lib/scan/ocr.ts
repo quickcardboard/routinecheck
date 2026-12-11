@@ -5,6 +5,7 @@
  */
 import type { Worker } from 'tesseract.js';
 import { mergeIngredientLists, scoreIngredientList } from '../engine/parser';
+import { paddleRead } from './paddle';
 
 export type OcrLang = 'eng' | 'kor' | 'jpn';
 export const OCR_LANG_LABEL: Record<OcrLang, string> = { eng: 'EN', kor: '한국어', jpn: '日本語' };
@@ -223,11 +224,29 @@ export async function analyzePhoto(
     { binarize: true, mode: 'block', width: 2200 },
     { binarize: false, mode: 'sparse', width: 2000 },
   ];
-  const steps = passes.length * opts.langs.length;
+  // PaddleOCR first: reads English and Japanese in one pass and handles glossy,
+  // curved packaging well. Tesseract passes follow only if it falls short
+  // (and for Korean, which this PaddleOCR model doesn't read).
+  const usePaddle = opts.langs.some((l) => l !== 'kor');
+  const steps = passes.length * opts.langs.length + (usePaddle ? 1 : 0);
   let best: PhotoResult = { list: [], lang: opts.langs[0] };
   let step = 0;
+  if (usePaddle) {
+    try {
+      const text = await paddleRead(source, opts.crop, opts.isCancelled);
+      const lang: OcrLang = /[\u3040-\u30ff]/.test(text) ? 'jpn' : 'eng';
+      best = { list: opts.parse(text, lang), lang };
+      step++;
+      opts.onProgress?.(best.list, step, steps);
+      // A long, clean read is final; a short one may have missed small print, so
+      // Tesseract passes run too and their finds are merged in.
+      if (scoreIngredientList(best.list).known >= 10 || opts.isCancelled?.()) return best;
+    } catch {
+      /* engine couldn't load (old browser, offline): Tesseract only */
+    }
+  }
   for (const lang of opts.langs) {
-    let merged: string[] = [];
+    let merged: string[] = lang === best.lang ? best.list : [];
     let quiet = 0;
     for (const [n, p] of passes.entries()) {
       if (opts.isCancelled?.() || Date.now() - start > budget) return best;

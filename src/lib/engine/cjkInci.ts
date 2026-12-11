@@ -225,8 +225,16 @@ export function cjkKey(s: string): string {
     .replace(/[・·]/g, '')
     .replace(/칠/g, '틸') // 에칠헥실 → 에틸헥실 (older regulatory spelling)
     .replace(/(^|[^이])디(?=[메에])/g, '$1다이') // 디메치콘 → 다이메치콘
-    .replace(/ⅱ/g, 'ii');
+    .replace(/ⅱ/g, 'ii')
+    // OCR reads katakana as look-alike kanji next to other katakana (エ→工, ー→一, カ→力 …)
+    .replace(/[工一力口卜二夕八才千]/g, (c, i: number, str: string) =>
+      KATAKANA.test(str[i - 1] ?? '') || KATAKANA.test(str[i + 1] ?? '') ? LOOKALIKE[c] : c,
+    )
+    .replace(/ー(?=\d)/g, '-'); // "ポリシリコーンー9" → "ポリシリコーン-9"
 }
+
+const KATAKANA = /[ァ-ヶー]/;
+const LOOKALIKE: Record<string, string> = { 工: 'エ', 一: 'ー', 力: 'カ', 口: 'ロ', 卜: 'ト', 二: 'ニ', 夕: 'タ', 八: 'ハ', 才: 'オ', 千: 'チ' };
 
 export const CJK_INCI: Record<string, string> = Object.fromEntries(
   [...Object.entries(KO), ...Object.entries(JA)].map(([k, v]) => [cjkKey(k), v]),

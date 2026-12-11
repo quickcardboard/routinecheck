@@ -51,7 +51,32 @@ const CJK_GAP = new RegExp(`(?<=[${CJK_CHAR}])[ \\t]+(?=[${CJK_CHAR}])`, 'gu');
  * Split on commas/semicolons/bullets that are NOT inside parentheses, and not
  * between digits ("1,2-Hexanediol").
  */
-function splitTopLevel(text: string): string[] {
+/**
+ * OCR often loses a closing bracket. An opening "(" with no ")" within a
+ * normal name length would swallow the rest of the list as one segment, so
+ * such brackets are dropped before splitting.
+ */
+function dropUnclosedBrackets(text: string, maxSpan = 70): string {
+  const chars = [...text];
+  for (let i = 0; i < chars.length; i++) {
+    if (chars[i] !== '(' && chars[i] !== '[') continue;
+    let depth = 0;
+    let closed = false;
+    for (let j = i; j < Math.min(chars.length, i + maxSpan); j++) {
+      if (chars[j] === '(' || chars[j] === '[') depth++;
+      else if (chars[j] === ')' || chars[j] === ']') depth--;
+      if (depth === 0) {
+        closed = true;
+        break;
+      }
+    }
+    if (!closed) chars[i] = ' ';
+  }
+  return chars.join('');
+}
+
+function splitTopLevel(rawText: string): string[] {
+  const text = dropUnclosedBrackets(rawText);
   const out: string[] = [];
   let depth = 0;
   let cur = '';
@@ -186,6 +211,50 @@ function segmentCjk(raw: string): string[] | null {
   return out && out.length > 1 ? out : null;
 }
 
+/**
+ * Last resort for damaged Korean/Japanese OCR: separators AND characters lost
+ * ("メトシイヒ酸エチヘキシルタール" = メトキシケイヒ酸エチルヘキシル + エタノール).
+ * Fits dictionary names into the run, allowing about one missing/wrong character
+ * in three, and keeps the result only if most of the run is explained.
+ */
+function approxSegmentCjk(raw: string): string[] | null {
+  const s = cjkKey(raw).replace(/[()]/g, '');
+  const n = s.length;
+  if (!hasCjk(s) || n < 2 || n > 400) return null;
+  const score: number[] = Array(n + 1).fill(-Infinity);
+  const covered: number[] = Array(n + 1).fill(0);
+  const parts: string[][] = Array(n + 1);
+  score[0] = 0;
+  parts[0] = [];
+  for (let i = 0; i < n; i++) {
+    if (score[i] === -Infinity) continue;
+    if (score[i] - 1 > score[i + 1]) {
+      score[i + 1] = score[i] - 1; // unexplained character
+      covered[i + 1] = covered[i];
+      parts[i + 1] = parts[i];
+    }
+    for (const [k, original] of APPROX_KEYS) {
+      if (k[0] !== s[i] && k[1] !== s[i] && k[0] !== s[i + 1]) continue;
+      const maxD = k.length < 5 ? 1 : Math.floor(k.length * 0.34);
+      for (let m = Math.max(2, k.length - maxD); m <= Math.min(n - i, k.length + 1); m++) {
+        const d = levenshtein(s.slice(i, i + m), k, maxD);
+        if (d > maxD) continue;
+        const sc = score[i] + k.length - 2 * d;
+        if (sc > score[i + m]) {
+          score[i + m] = sc;
+          covered[i + m] = covered[i] + m;
+          parts[i + m] = [...parts[i], original];
+        }
+      }
+    }
+  }
+  // Keep it only if dictionary names explain most of the run.
+  return parts[n]?.length && covered[n] >= n * 0.6 ? parts[n] : null;
+}
+
+/** CJK dictionary keys without brackets (OCR drops them), for approximate matching. */
+const APPROX_KEYS: [string, string][] = CJK_KEYS.filter((k) => k.length >= 3 && hasCjk(k)).map((k) => [k.replace(/[()]/g, ''), k]);
+
 /** Where the ingredient list ends on a package: warnings, directions, address… */
 const STOP_MARKERS =
   /\b(may contain|peut contenir|warnings?|directions|how to use|other information|questions\b|distributed by|dist\.? by|manufactured (by|for)|mfd\.? (by|for)|made in|product of|keep out of reach|for external use|caution|net wt|net\.? wt|best before|exp(iry|iration)?\b|lot\b|batch\b|www\.|https?:)|\+\/-|\[\+\/-\]|사용시의?주의사항|주의사항|사용방법|사용법|제조업자|제조판매업자|책임판매업자|제조번호|사용기한|내용량|원산지|제조국|고객상담|使用上の注意|ご使用上の注意|ご注意|使用方法|使い方|製造販売元|発売元|販売元|内容量|原産国|お問い?合わ?せ|株式会社|〒/i;
@@ -226,7 +295,7 @@ function repairMissingCommas(seg: string, fuzzy: boolean): string[] {
   const joined = seg.replace(/\s*\n\s*/g, ' ');
   const known = (x: string) => isKnownIngredient(normalizeIngredient(cleanSegment(x), fuzzy));
   if (known(joined)) return [joined];
-  const cjkParts = segmentCjk(joined);
+  const cjkParts = segmentCjk(joined) ?? (fuzzy ? approxSegmentCjk(joined) : null);
   if (cjkParts) return cjkParts;
   const lines = seg.split(/\s*\n\s*/).filter((l) => l.trim());
   if (lines.length > 1 && lines.some(known)) return lines.flatMap((l) => repairMissingCommas(l, fuzzy));
@@ -312,7 +381,7 @@ export function parseIngredientList(text: string, opts: { fuzzy?: boolean } = {}
   }
 
   const stop = body.search(STOP_MARKERS);
-  if (stop > 0) body = body.slice(0, stop);
+  if (stop >= 0) body = body.slice(0, stop);
 
   let segments = splitTopLevel(body);
   // OCR often reads commas as periods or drops them: fall back to periods / line breaks.
