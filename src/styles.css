@@ -357,12 +357,13 @@ label.btn { cursor: pointer; }
 .tut-nav { display: flex; gap: 10px; }
 
 /* mini illustrations */
-.tut-trio { display: flex; gap: 12px; }
+.tut-trio { display: flex; align-items: flex-start; gap: 12px; }
 .tut-trio span {
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   width: 92px; padding: 18px 0 14px; border-radius: 22px; background: #fff; box-shadow: var(--shadow);
 }
-.tut-trio span:nth-child(2) { transform: translateY(-14px); }
+/* The middle card sits higher: the others step down, so nothing pokes out above. */
+.tut-trio span:not(:nth-child(2)) { margin-top: 14px; }
 .tut-trio b { font-size: 13px; color: var(--plum); }
 .tut-trio i { width: 30px; height: 30px; border-radius: 50%; opacity: .9; }
 .tut-ring.big { width: 140px; height: 140px; background: conic-gradient(var(--rose) 0 92%, var(--blush-2) 92% 100%); animation: tut-pulse 1.8s ease-in-out infinite; }
@@ -370,7 +371,7 @@ label.btn { cursor: pointer; }
 .tut-tip b { color: var(--rose-deep); margin-right: 4px; }
 .icon { flex: none; vertical-align: -0.2em; }
 .tut-toggle span, .slot-toggle button, .fab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.tut-ctrl .icon, .card-ctrl .icon { vertical-align: middle; }
+.card-ctrl .icon { vertical-align: middle; }
 .tut-toggle { display: flex; padding: 5px; border-radius: 999px; background: #fff; box-shadow: var(--shadow); }
 .tut-toggle span { padding: 12px 26px; border-radius: 999px; font-weight: 700; color: var(--muted); }
 .tut-toggle span.on { color: #fff; background: linear-gradient(135deg, #f38bab, var(--rose)); box-shadow: 0 4px 14px rgba(217,102,138,.35); }
@@ -398,9 +399,8 @@ label.btn { cursor: pointer; }
 .tut-ring span { width: 76px; height: 76px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-family: var(--display); font-size: 28px; font-weight: 600; }
 .tut-legend { display: flex; flex-direction: column; gap: 6px; }
 .tut-badge { color: #fff; font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
-.tut-fix { display: flex; align-items: center; gap: 8px; padding: 16px; border-radius: 22px; background: #fff; box-shadow: var(--shadow); }
-.tut-magic { padding: 12px 16px; border-radius: 14px; color: #fff; font-weight: 700; background: linear-gradient(135deg, #f38bab, var(--rose) 60%, var(--rose-deep)); animation: tut-pulse 1.8s ease-in-out infinite; }
-.tut-ctrl { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--blush); color: var(--rose-deep); font-size: 13px; }
+.tut-fix { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: 250px; }
+.tut-magic { padding: 11px 20px; border-radius: 999px; color: #fff; font-weight: 700; background: linear-gradient(135deg, #f38bab, var(--rose) 60%, var(--rose-deep)); animation: tut-pulse 1.8s ease-in-out infinite; }
 .tut-quiz { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 260px; }
 .tut-quiz span { text-align: center; padding: 14px 8px; border-radius: 16px; background: #fff; font-weight: 600; box-shadow: var(--shadow); border: 2px solid transparent; }
 .tut-quiz span.on { border-color: var(--rose); color: var(--rose-deep); }
@@ -558,3 +558,11 @@ label.btn { cursor: pointer; }
 @keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 .rec-pick { margin: 8px 0 2px; font-size: 13.5px; color: var(--plum); }
+
+/* A routine card in miniature: step number, name, and the move and remove controls down the side. */
+.tut-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 10px 10px 14px; border-radius: 20px; background: #fff; box-shadow: var(--shadow); }
+.tut-n { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--blush); color: var(--rose-deep); font-family: Georgia, serif; font-weight: 700; }
+.tut-lines { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+.tut-lines i { display: block; height: 10px; width: 80%; border-radius: 6px; background: #ecdce2; }
+.tut-lines i + i { height: 8px; width: 50%; background: #f3e8ec; }
+.tut-ctrls { display: flex; flex-direction: column; align-items: center; gap: 6px; color: #c9aab6; }

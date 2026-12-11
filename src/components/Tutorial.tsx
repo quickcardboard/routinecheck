@@ -20,7 +20,7 @@ const Badge = ({ k }: { k: keyof typeof SEVERITY_STYLE }) => (
 
 const STEPS: Step[] = [
   {
-    kicker: 'Welcome, boss',
+    kicker: 'Welcome to RoutineCheck',
     title: 'Your skin and hair care are an investment. Let’s protect them.',
     visual: (
       <div className="tut-trio">
@@ -120,9 +120,15 @@ const STEPS: Step[] = [
     visual: (
       <div className="tut-fix">
         <span className="tut-magic">Auto-fix order</span>
-        <span className="tut-ctrl"><ChevronUpIcon size={16} /></span>
-        <span className="tut-ctrl"><ChevronDownIcon size={16} /></span>
-        <span className="tut-ctrl"><CloseIcon size={15} /></span>
+        <div className="tut-card">
+          <span className="tut-n">1</span>
+          <span className="tut-lines"><i /><i /></span>
+          <span className="tut-ctrls">
+            <ChevronUpIcon size={15} />
+            <ChevronDownIcon size={15} />
+            <CloseIcon size={14} />
+          </span>
+        </div>
       </div>
     ),
     body: (
