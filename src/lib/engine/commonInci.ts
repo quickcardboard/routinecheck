@@ -73,6 +73,9 @@ export const COMMON_INCI: string[] = [
   'ferulic acid', 'retinyl palmitate', 'resveratrol', 'ubiquinone', 'glutathione', 'polyglutamic acid', 'mugwort extract',
   // fragrance & allergens
   'fragrance', 'parfum', 'linalool', 'limonene', 'citronellol', 'geraniol', 'citral', 'eugenol', 'coumarin', 'hexyl cinnamal',
+  'isoeugenol', 'amyl cinnamal', 'amylcinnamyl alcohol', 'cinnamal', 'cinnamyl alcohol', 'benzyl benzoate', 'benzyl salicylate',
+  'benzyl cinnamate', 'hydroxycitronellal', 'butylphenyl methylpropional', 'hydroxyisohexyl 3-cyclohexene carboxaldehyde',
+  'alpha-isomethyl ionone', 'farnesol', 'anise alcohol', 'methyl 2-octynoate', 'evernia prunastri extract', 'evernia furfuracea extract',
   // makeup pigments
   'iron oxides', 'ci 77491', 'ci 77492', 'ci 77499', 'ci 77891', 'ci 77947', 'ci 77007', 'ci 77288',
 ];

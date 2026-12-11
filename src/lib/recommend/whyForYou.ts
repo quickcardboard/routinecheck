@@ -15,8 +15,12 @@ import type { SkinAnswers } from './skinQuiz';
 export interface Reasons { good: string[]; warn?: string }
 
 const has = (p: Product, re: RegExp) => p.rawIngredients.some((i) => re.test(i));
-/** Fragrance, its common allergens, and fragrant essential oils (not plain seed oils like sunflower). */
-const FRAGRANCE = /^(fragrance|parfum|aroma|flavor)$|^(linalool|limonene|citronellol|geraniol|citral|eugenol|coumarin|hexyl cinnamal|benzyl salicylate|benzyl alcohol)$|(peel|leaf|flower|herb|bark|zest) oil$|lavandula|citrus (aurantium|limon|sinensis|grandis|paradisi|bergamia)|mentha|eucalyptus|melaleuca|cananga|pelargonium|cymbopogon|rosmarinus|menthol/;
+/**
+ * Fragrance, the EU's labelled fragrance allergens, and fragrant essential
+ * oils (not plain seed oils like sunflower). Benzyl alcohol is left out: in
+ * most lists it is a preservative, not a scent.
+ */
+const FRAGRANCE = /^((natural |masking )?fragrance|parfum|perfume|aroma|flavor)$|^(linalool|d-limonene|limonene|citronellol|geraniol|citral|eugenol|isoeugenol|coumarin|(hexyl|amyl) cinnamal|amylcinnamyl alcohol|cinnamal|cinnamyl alcohol|benzyl (salicylate|benzoate|cinnamate)|hydroxycitronellal|butylphenyl methylpropional|hydroxyisohexyl 3-cyclohexene carboxaldehyde|alpha-isomethyl ionone|farnesol|anise alcohol|methyl 2-octynoate)$|^evernia (prunastri|furfuracea)|(peel|leaf|flower|herb|bark|zest|wood) oil$|lavandula|citrus (aurantium|limon|sinensis|grandis|paradisi|bergamia)|mentha|eucalyptus|melaleuca|cananga|pelargonium|cymbopogon|rosmarinus|pogostemon|santalum|jasminum|menthol/;
 export const hasFragrance = (p: Product) => p.rawIngredients.some((i) => FRAGRANCE.test(i));
 const CERAMIDE = /^ceramide|phytosphingosine|^cholesterol$/;
 /** The first soothing ingredient on the list, by its everyday name. */

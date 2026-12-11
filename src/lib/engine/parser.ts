@@ -11,6 +11,9 @@ import {
   SURFACTANTS,
   WATER_NAMES,
   isOilLike,
+  isSilicone,
+  isSiliconePowder,
+  isFilmFormer,
 } from './ingredientsDictionary';
 import { COMMON_INCI } from './commonInci';
 import { CJK_INCI, CJK_KEYS, cjkKey, hasCjk } from './cjkInci';
@@ -43,7 +46,8 @@ const KNOWN_SET = new Set<string>([
 const KNOWN_NAMES = [...KNOWN_SET];
 
 /** True if a normalized name is a recognized INCI name (dictionary hit). */
-export const isKnownIngredient = (name: string) => KNOWN_SET.has(name) || name in ALIASES;
+export const isKnownIngredient = (name: string) =>
+  KNOWN_SET.has(name) || name in ALIASES || isSilicone(name) || isSiliconePowder(name) || isFilmFormer(name);
 
 const CJK_CHAR = '\\p{Script=Hangul}\\p{Script=Han}\\p{Script=Katakana}\\p{Script=Hiragana}ー';
 const CJK_GAP = new RegExp(`(?<=[${CJK_CHAR}])[ \\t]+(?=[${CJK_CHAR}])`, 'gu');
@@ -148,6 +152,8 @@ export function normalizeIngredient(raw: string, fuzzy = false): string {
   const withoutParens = s.replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').trim();
   if (withoutParens) s = withoutParens;
   else s = s.replace(/[()[\]]/g, '').trim();
+  // Unbalanced leftovers from sloppy lists: "Camellia Sinensis) Green Tea) Extract", "Zinc Oxide]"
+  s = s.replace(/[()[\]]/g, ' ').replace(/\s+/g, ' ').trim();
 
   // "Water/Aqua/Eau", "Aqua\Water"
   if (/[/\\]/.test(s)) {
@@ -430,6 +436,7 @@ export function parseIngredientList(text: string, opts: { fuzzy?: boolean } = {}
     .normalize('NFKC') // full-width "，：（）Ｎａ" → ",:()Na"
     .replace(/\r/g, '')
     .replace(/([a-z])-\s*\n\s*([a-z])/gi, '$1$2') // "Dimethi-\ncone"
+    .replace(/(\d),\s+(?=\d+-[a-z])/gi, '$1,') // "Diethylhexyl 2, 6-Naphthalate"
     .replace(CJK_GAP, '') // OCR spaces between Korean/Japanese characters
     .replace(new RegExp(`(?<=[${CJK_CHAR}])\\n(?=[${CJK_CHAR}])`, 'gu'), ''); // CJK names wrap without hyphens
 
@@ -538,7 +545,9 @@ export function classifyBaseType(all: string[]): BaseType {
   const top = (n: number) => ings.slice(0, n);
   const waterIdx = ings.findIndex((i) => WATER_NAMES.has(i));
 
-  if (top(5).some((i) => SILICONE_TRIGGERS.has(i))) return 'silicone';
+  // Well-known slip silicones count in the top 5; others matched only by
+  // name pattern (often minor, like perfluorononyl dimethicone) in the top 3.
+  if (top(5).some((i) => SILICONE_TRIGGERS.has(i)) || top(3).some(isSilicone)) return 'silicone';
 
   const waterInTop2 = waterIdx === 0 || waterIdx === 1;
   if (!waterInTop2 && top(4).filter(isOilLike).length >= 2) return 'oil';
@@ -568,7 +577,7 @@ export function detectActives(ings: string[]): ActiveGroup[] {
 }
 
 export function pillingScore(ings: string[]): 0 | 1 | 2 | 3 {
-  const n = ings.slice(0, 10).filter((i) => FILM_FORMERS.has(i)).length;
+  const n = ings.slice(0, 10).filter(isFilmFormer).length;
   return Math.min(3, n) as 0 | 1 | 2 | 3;
 }
 

@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { classifyBaseType, detectActives, isKnownIngredient, parseIngredientList, pillingScore } from '../parser';
+import { isFilmFormer, isSilicone } from '../ingredientsDictionary';
+
+describe('ingredient recognition', () => {
+  it('recognises silicones by name pattern, but not water-soluble or powder ones as a slip base', () => {
+    for (const n of ['cetyl dimethicone', 'methicone', 'diphenyl dimethicone', 'cyclomethicone', 'cyclotetrasiloxane', 'dimethicone/peg-10/15 crosspolymer'])
+      expect(isSilicone(n), n).toBe(true);
+    for (const n of ['peg-12 dimethicone', 'dimethicone peg-7 phosphate', 'bis-aminopropyl dimethicone', 'simethicone', 'drometrizole trisiloxane', 'polymethylsilsesquioxane'])
+      expect(isSilicone(n), n).toBe(false);
+    expect(isKnownIngredient('polymethylsilsesquioxane')).toBe(true);
+  });
+
+  it('a pattern-only silicone sets the base only near the top', () => {
+    expect(classifyBaseType(['water', 'cetyl dimethicone', 'glycerin'])).toBe('silicone');
+    expect(classifyBaseType(['water', 'isopropyl palmitate', 'octyl stearate', 'glycerin', 'perfluorononyl dimethicone'])).toBe('water');
+  });
+
+  it('counts gel thickeners as film-formers, not powders', () => {
+    for (const n of ['hydroxyethyl acrylate/sodium acryloyldimethyl taurate copolymer', 'acacia senegal gum', 'sodium polyacrylate', 'polyacrylate-13'])
+      expect(isFilmFormer(n), n).toBe(true);
+    for (const n of ['polymethyl methacrylate', 'acrylates/dimethicone copolymer']) expect(isFilmFormer(n), n).toBe(false);
+    expect(pillingScore(['water', 'azelaic acid', 'hydroxyethyl acrylate/sodium acryloyldimethyl taurate copolymer', 'acacia senegal gum', 'xanthan gum'])).toBe(3);
+  });
+
+  it('ignores ascorbic acid used as a trace pH adjuster', () => {
+    const filler = Array.from({ length: 12 }, (_, i) => `filler ${i}`);
+    expect(detectActives(['water', 'ascorbic acid', ...filler])).toContain('vitamin_c_laa');
+    expect(detectActives(['water', ...filler, 'ascorbic acid'])).not.toContain('vitamin_c_laa');
+  });
+
+  it('knows retinyl propionate, old ceramide numbers and more UV filter names', () => {
+    expect(detectActives(['water', 'retinyl propionate'])).toContain('retinoid');
+    expect(parseIngredientList('Ingredients: Water, Ceramide 3, Uvasorb HEB, Tinosorb S')).toEqual(['water', 'ceramide np', 'diethylhexyl butamido triazone', 'bis-ethylhexyloxyphenol methoxyphenyl triazine']);
+  });
+
+  it('cleans stray brackets and split chemical numbers', () => {
+    expect(parseIngredientList('Ingredients: Water, Camellia Sinensis) Green Tea) Extract, Zinc Oxide], Diethylhexyl 2, 6-Naphthalate')).toEqual([
+      'water', 'camellia sinensis green tea extract', 'zinc oxide', 'diethylhexyl 2,6-naphthalate',
+    ]);
+  });
+});
+
+import { hasFragrance } from '../../recommend/whyForYou';
+import type { Product } from '../types';
+const withIngs = (rawIngredients: string[]) => ({ rawIngredients }) as Product;
+describe('fragrance detection', () => {
+  it('counts masking fragrance and EU-listed allergens, not benzyl alcohol as a preservative', () => {
+    expect(hasFragrance(withIngs(['water', 'masking fragrance']))).toBe(true);
+    expect(hasFragrance(withIngs(['water', 'hydroxycitronellal']))).toBe(true);
+    expect(hasFragrance(withIngs(['water', 'butylphenyl methylpropional']))).toBe(true);
+    expect(hasFragrance(withIngs(['water', 'glycerin', 'benzyl alcohol']))).toBe(false);
+  });
+});
