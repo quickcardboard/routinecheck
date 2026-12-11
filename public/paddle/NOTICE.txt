@@ -1,0 +1,7 @@
+PaddleOCR PP-OCRv5 mobile text detection (det.onnx) and recognition (rec.onnx)
+models, from the official PaddlePaddle builds (paddle3.0.0 ONNX inference models).
+rec_dict.json is the recognition model's character list, taken from its config.
+
+Copyright PaddlePaddle Authors. Licensed under the Apache License, Version 2.0:
+see LICENSE in this folder. Unmodified, except for unpacking.
+Source: https://github.com/PaddlePaddle/PaddleOCR

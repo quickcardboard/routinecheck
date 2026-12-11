@@ -4,5 +4,4 @@ dist
 .DS_Store
 *.tsbuildinfo
 public/ocr/
-public/paddle/
 public/ort/
