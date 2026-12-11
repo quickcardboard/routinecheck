@@ -8,10 +8,18 @@ export interface RoutineEntry {
   productId: string;
 }
 
+/** An example routine being previewed. It never touches the user's own routine. */
+export interface DemoState {
+  presetId: string;
+  slot: Slot;
+  entries: RoutineEntry[];
+}
+
 interface State {
   custom: Product[];
   am: RoutineEntry[];
   pm: RoutineEntry[];
+  demo?: DemoState;
 }
 
 const STORAGE_KEY = 'routinecheck:v1';
@@ -39,28 +47,43 @@ export function useRoutineStore() {
   const allProducts = useMemo(() => [...state.custom, ...SEED_PRODUCTS], [state.custom]);
   const byId = useMemo(() => new Map(allProducts.map((p) => [p.id, p])), [allProducts]);
 
+  const listFor = (s: State, slot: Slot) => (s.demo && s.demo.slot === slot ? s.demo.entries : s[slot]);
+
   const resolve = useCallback(
     (slot: Slot) =>
-      state[slot]
+      listFor(state, slot)
         .map((e) => ({ entry: e, product: byId.get(e.productId) }))
         .filter((x): x is { entry: RoutineEntry; product: Product } => !!x.product),
     [state, byId],
   );
 
+  // Edits go to the example while one is open on that slot, else to the user's routine.
   const update = (slot: Slot, fn: (list: RoutineEntry[]) => RoutineEntry[]) =>
-    setState((s) => ({ ...s, [slot]: fn(s[slot]) }));
+    setState((s) =>
+      s.demo && s.demo.slot === slot ? { ...s, demo: { ...s.demo, entries: fn(s.demo.entries) } } : { ...s, [slot]: fn(s[slot]) },
+    );
 
   return {
     allProducts,
     customProducts: state.custom,
     resolve,
+    demo: state.demo,
+    hasOwnRoutine: state.am.length + state.pm.length > 0,
+    /** Open an example routine without touching the user's own. */
+    startDemo: (presetId: string, slot: Slot, ids: string[]) =>
+      setState((s) => ({ ...s, demo: { presetId, slot, entries: entries(ids) } })),
+    exitDemo: () => setState((s) => ({ ...s, demo: undefined })),
+    /** Adding a real product always goes to the user's routine (and closes any example). */
     addProduct(slot: Slot, product: Product) {
       setState((s) => ({
         ...s,
+        demo: undefined,
         custom: byId.has(product.id) ? s.custom : [product, ...s.custom],
         [slot]: [...s[slot], { key: newKey(), productId: product.id }],
       }));
     },
+    /** Replace the user's own routine (the quiz does this after asking). */
+    setRoutine: (slot: Slot, ids: string[]) => setState((s) => ({ ...s, demo: undefined, [slot]: entries(ids) })),
     remove: (slot: Slot, key: string) => update(slot, (l) => l.filter((e) => e.key !== key)),
     move: (slot: Slot, key: string, dir: -1 | 1) =>
       update(slot, (l) => {
@@ -78,7 +101,6 @@ export function useRoutineStore() {
       }),
     replace: (slot: Slot, key: string, productId: string) =>
       update(slot, (l) => l.map((e) => (e.key === key ? { ...e, productId } : e))),
-    setRoutine: (slot: Slot, ids: string[]) => update(slot, () => entries(ids)),
     clear: (slot: Slot) => update(slot, () => []),
   };
 }

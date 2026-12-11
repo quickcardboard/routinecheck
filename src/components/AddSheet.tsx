@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { buildProduct, classifyIngredients, guessCategoryFromName, parseIngredientList } from '../lib/engine/parser';
 import { hasCjk } from '../lib/engine/cjkInci';
 import { CameraIcon, ClipboardIcon, SearchIcon } from './icons';
@@ -61,21 +61,28 @@ function SearchTab({ store, onPick }: { store: RoutineStore; onPick: (p: Product
   const [q, setQ] = useState('');
   const results = useMemo(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const mine = new Set(store.customProducts.map((p) => p.id));
+    // The user's own products come first, then the sample formulas.
     return store.allProducts
       .filter((p) => {
         const hay = `${p.brand} ${p.name} ${CATEGORY_LABEL[p.category]} ${p.activeGroups.join(' ')}`.toLowerCase();
         return terms.every((t) => hay.includes(t));
       })
-      .sort((a, b) => a.defaultStepOrder - b.defaultStepOrder)
-      .slice(0, 40);
-  }, [q, store.allProducts]);
+      .map((p) => ({ p, mine: mine.has(p.id) }))
+      .sort((a, b) => Number(b.mine) - Number(a.mine) || a.p.defaultStepOrder - b.p.defaultStepOrder)
+      .slice(0, 60);
+  }, [q, store.allProducts, store.customProducts]);
 
   return (
     <div>
       <input className="input" autoFocus placeholder="Try “vitamin c”, “spf”, “primer”…" value={q} onChange={(e) => setQ(e.target.value)} />
       <ul className="results">
-        {results.map((p) => (
-          <li key={p.id}>
+        {results.map(({ p, mine }, i) => (
+          <Fragment key={p.id}>
+          {(i === 0 || results[i - 1].mine !== mine) && (
+            <li className="results-h">{mine ? 'Your products' : 'Sample formulas'}</li>
+          )}
+          <li>
             <button className="result" onClick={() => onPick(p)}>
               <span className="result-main">
                 <strong>{p.name}</strong>
@@ -86,6 +93,7 @@ function SearchTab({ store, onPick }: { store: RoutineStore; onPick: (p: Product
               <BaseBadge base={p.baseType} />
             </button>
           </li>
+          </Fragment>
         ))}
         {results.length === 0 && <li className="muted pad">No match. Scan the barcode or the ingredient label instead.</li>}
       </ul>

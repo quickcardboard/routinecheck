@@ -228,7 +228,7 @@ export function Tutorial({ onClose, onTryDemo }: { onClose: () => void; onTryDem
             <h2 className="tut-title">Practice run? Let’s go.</h2>
             <div className="tut-body">
               <p>
-                Load a demo morning routine with a few classic mistakes baked in. Find the badges, read the fixes, then hit <b>Auto-fix order</b> and watch your score glow up.
+                Open an example morning routine with a few classic mistakes baked in. It’s a practice copy, so your own routine stays untouched. Find the badges, read the fixes, then hit <b>Auto-fix order</b> and watch your score glow up.
               </p>
             </div>
             <p className="tut-tip">Need this guide again? Tap <b>How it works</b> at the top anytime.</p>

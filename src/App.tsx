@@ -17,7 +17,7 @@ export function App() {
 
   const tryDemo = () => {
     const demo = PRESETS.find((p) => p.id === 'wrong-order') ?? PRESETS[0];
-    store.setRoutine(demo.slot, demo.productIds);
+    store.startDemo(demo.id, demo.slot, demo.productIds);
     setSlot(demo.slot);
     setTab('routine');
     setGuide(false);

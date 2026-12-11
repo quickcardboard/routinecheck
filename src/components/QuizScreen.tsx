@@ -130,17 +130,15 @@ export function QuizScreen({ store, goToRoutine }: { store: RoutineStore; goToRo
         <div className="results-page">
           <h1 className="display">Your skin routine</h1>
           <p className="muted">Built for your answers and checked by our engine: no clashes, no pilling, correct order.</p>
-          <button
-            className="btn btn-primary block"
-            onClick={() => {
+          <LoadButton
+            hasRoutine={store.hasOwnRoutine}
+            onLoad={() => {
               const r = recommendationToRoutine(skinRec);
               store.setRoutine('am', r.am);
               store.setRoutine('pm', r.pm);
               goToRoutine();
             }}
-          >
-            Load into my routine
-          </button>
+          />
           <h2 className="slot-h"><SunIcon /> Morning</h2>
           <StepList steps={skinRec.am} />
           <h2 className="slot-h"><MoonIcon /> Night</h2>
@@ -183,6 +181,28 @@ export function QuizScreen({ store, goToRoutine }: { store: RoutineStore; goToRo
         </div>
       )}
       <p className="disclaimer">General guidance, not medical advice. For persistent skin or scalp issues, see a dermatologist.</p>
+    </div>
+  );
+}
+
+/** Loading the quiz routine replaces the user's own, so ask first if they have one. */
+function LoadButton({ hasRoutine, onLoad }: { hasRoutine: boolean; onLoad: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <button className="btn btn-primary block" onClick={() => (hasRoutine ? setAsking(true) : onLoad())}>
+        Load into my routine
+      </button>
+    );
+  }
+  return (
+    <div className="confirm-box" role="alertdialog" aria-label="Replace your routine?">
+      <strong>Replace your current routine?</strong>
+      <span>Your morning and night lists will be swapped for this one. Products you added stay saved in Search.</span>
+      <div className="row">
+        <button className="btn btn-ghost grow" onClick={() => setAsking(false)}>Keep mine</button>
+        <button className="btn btn-primary grow" onClick={onLoad}>Replace</button>
+      </div>
     </div>
   );
 }

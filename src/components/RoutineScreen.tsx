@@ -11,6 +11,7 @@ import { ChevronDownIcon, ChevronUpIcon, CloseIcon, MoonIcon, PlusIcon, SunIcon 
 
 export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; slot: Slot; setSlot: (s: Slot) => void }) {
   const [adding, setAdding] = useState(false);
+  const inDemo = !!store.demo && store.demo.slot === slot;
   const [openConflict, setOpenConflict] = useState<ConflictResult | null>(null);
 
   const items = store.resolve(slot);
@@ -45,13 +46,14 @@ export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; s
         ))}
       </div>
 
-      <div className="presets">
+      <div className="presets" aria-label="Example routines">
+        <span className="presets-label">Examples</span>
         {PRESETS.map((p) => (
           <button
             key={p.id}
-            className="pill"
+            className={`pill ${store.demo?.presetId === p.id ? 'on' : ''}`}
             onClick={() => {
-              store.setRoutine(p.slot, p.productIds);
+              store.startDemo(p.id, p.slot, p.productIds);
               setSlot(p.slot);
             }}
           >
@@ -59,6 +61,18 @@ export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; s
           </button>
         ))}
       </div>
+
+      {inDemo && (
+        <div className="demo-banner" role="status">
+          <div>
+            <strong>Example: {PRESETS.find((p) => p.id === store.demo!.presetId)?.label}</strong>
+            <span>Try fixing it. Your own routine is saved and unchanged.</span>
+          </div>
+          <button className="btn btn-primary" onClick={store.exitDemo}>
+            Back to my routine
+          </button>
+        </div>
+      )}
 
       {items.length > 0 && (
         <div className="score-row">
@@ -148,7 +162,7 @@ export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; s
         <div className="empty">
           <div className="empty-emoji">{slot === 'am' ? <SunIcon size={36} /> : <MoonIcon size={36} />}</div>
           <p>Your {slot.toUpperCase()} routine is empty.</p>
-          <p className="muted">Scan a product, take the quiz, or tap a preset above.</p>
+          <p className="muted">Scan a product, take the quiz, or open an example above.</p>
         </div>
       )}
 

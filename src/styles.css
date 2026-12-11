@@ -437,3 +437,19 @@ label.btn { cursor: pointer; }
 .story-base { flex: none; width: 10px; height: 10px; border-radius: 50%; opacity: .85; }
 .torch { display: grid; place-items: center; color: #fff; }
 .torch.on { color: var(--plum); }
+
+/* ---------- Examples (never replace the user's routine) ---------- */
+.presets-label { flex: none; align-self: center; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--rosegold); padding-right: 2px; }
+.pill.on { background: var(--blush); border-color: var(--rose); }
+.demo-banner {
+  display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; padding: 12px 14px;
+  border-radius: 18px; background: #fff; border: 1.5px dashed var(--rose); box-shadow: var(--shadow);
+}
+.demo-banner > div { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.demo-banner strong { font-size: 14px; color: var(--rose-deep); }
+.demo-banner span { color: var(--muted); }
+.demo-banner .btn { flex: none; padding: 10px 14px; font-size: 13px; }
+.confirm-box { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 18px; background: #fff; border: 1.5px solid var(--rose); font-size: 14px; }
+.confirm-box span { color: var(--muted); font-size: 13px; }
+.confirm-box .row { margin-top: 6px; }
+.results-h { list-style: none; margin: 12px 2px 4px; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--rosegold); }

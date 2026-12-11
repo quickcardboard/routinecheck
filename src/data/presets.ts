@@ -7,35 +7,35 @@ export interface Preset {
   productIds: string[];
 }
 
-/** One-click "broken routine" demos (great for screen recordings). */
+/** Example routines, opened as a preview that never replaces the user's own routine. */
 export const PRESETS: Preset[] = [
   {
     id: 'pilling-trap',
-    label: 'Viral Haul Pilling Trap',
+    label: 'Pilling mistakes',
     slot: 'am',
     productIds: ['gel-cleanser', 'ha-serum', 'silicone-moist', 'mineral-spf', 'water-primer', 'water-foundation'],
   },
   {
     id: 'barrier-wreck',
-    label: 'Glass Skin Barrier Wreck',
+    label: 'Too many actives',
     slot: 'pm',
     productIds: ['gel-cleanser', 'glycolic-toner', 'bha-liquid', 'vitc-serum', 'retinol-serum', 'copper-serum', 'barrier-cream'],
   },
   {
     id: 'wrong-order',
-    label: 'Wrong-Order Morning',
+    label: 'Wrong order',
     slot: 'am',
     productIds: ['gel-cream', 'gel-cleanser', 'chemical-spf', 'niacinamide-serum', 'squalane-oil'],
   },
   {
     id: 'makeup-mixup',
-    label: 'Full-Face Makeup Mix-Up',
+    label: 'Makeup mix-up',
     slot: 'am',
     productIds: ['gel-cleanser', 'hydrating-toner', 'gel-cream', 'silicone-spf', 'silicone-primer', 'loose-powder', 'water-foundation', 'setting-spray', 'powder-blush', 'mascara', 'lipstick'],
   },
   {
     id: 'skin-cycling',
-    label: 'Safe Skin Cycling PM',
+    label: 'Gentle retinol night',
     slot: 'pm',
     productIds: ['cream-cleanser', 'retinol-serum', 'barrier-cream'],
   },
