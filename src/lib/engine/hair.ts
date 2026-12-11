@@ -160,9 +160,9 @@ export function analyzeHairRoutine(
   if (slot === 'refresh') {
     routine.forEach((x, i) => {
       if (RINSE_OFF.includes(x.category)) {
-        add(i, undefined, 'order_error', 'WASH DAY', `${CATEGORY_LABEL[x.category]} between washes`,
+        add(i, undefined, 'order_error', 'WASH DAY', `${CATEGORY_LABEL[x.category]} on an in-between day`,
           `${CATEGORY_LABEL[x.category]} is rinsed out in the shower, so it belongs to your wash-day routine.`,
-          'Move it to Wash day. Between washes, stick to dry shampoo, leave-ins, scalp care and styling.');
+          'Move it to Wash day. On in-between days, stick to dry shampoo, leave-ins, scalp care and styling.');
       }
     });
     return out;
@@ -203,9 +203,9 @@ export function analyzeHairRoutine(
   // ---- Dry shampoo on wash day ----
   routine.forEach((x, i) => {
     if (x.category === 'dry_shampoo') {
-      add(i, undefined, 'order_error', 'BETWEEN WASHES', 'Dry shampoo on wash day',
+      add(i, undefined, 'order_error', 'IN-BETWEEN', 'Dry shampoo on wash day',
         'Dry shampoo soaks up oil on unwashed hair. Freshly washed hair doesn’t need it.',
-        'Move it to your Between washes routine (or use a texture spray for grip on clean hair).');
+        'Move it to your In-between routine (or use a texture spray for grip on clean hair).');
     }
   });
 

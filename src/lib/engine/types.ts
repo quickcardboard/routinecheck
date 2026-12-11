@@ -46,7 +46,7 @@ export type Area = 'skin' | 'hair';
 export const SKIN_SLOTS: Slot[] = ['am', 'pm'];
 export const HAIR_SLOTS: Slot[] = ['wash', 'refresh'];
 export const areaOfSlot = (s: Slot): Area => (s === 'wash' || s === 'refresh' ? 'hair' : 'skin');
-export const SLOT_LABEL: Record<Slot, string> = { am: 'Morning', pm: 'Night', wash: 'Wash day', refresh: 'Between washes' };
+export const SLOT_LABEL: Record<Slot, string> = { am: 'Morning', pm: 'Night', wash: 'Wash day', refresh: 'In-between' };
 
 export interface Product {
   id: string;

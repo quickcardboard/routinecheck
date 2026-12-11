@@ -140,7 +140,7 @@ const STEPS: Step[] = [
     visual: (
       <div className="tut-toggle">
         <span className="on"><DropIcon size={16} /> Wash day</span>
-        <span><SparkleIcon size={16} /> Between washes</span>
+        <span><SparkleIcon size={16} /> In-between</span>
       </div>
     ),
     body: (

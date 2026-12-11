@@ -73,9 +73,9 @@ describe('hair checks', () => {
     expect(badges(['volume-shampoo', 'protein-mask', 'keratin-leave-in'])).toContain('PROTEIN OVERLOAD');
   });
 
-  it('keeps rinse-out products out of the between-washes routine', () => {
+  it('keeps rinse-out products out of the in-between routine', () => {
     expect(badges(['sf-shampoo', 'dry-shampoo'], undefined, 'refresh')).toEqual(['WASH DAY']);
-    expect(badges(['sf-shampoo', 'dry-shampoo'])).toContain('BETWEEN WASHES');
+    expect(badges(['sf-shampoo', 'dry-shampoo'])).toContain('IN-BETWEEN');
   });
 
   it('applies personal checks from the hair quiz', () => {

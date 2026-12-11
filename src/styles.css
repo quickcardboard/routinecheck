@@ -498,3 +498,8 @@ label.btn { cursor: pointer; }
   box-shadow: 0 10px 30px rgba(59, 35, 48, .35); animation: pop .25s ease;
 }
 .toast .link-btn { color: #ffd3e0; }
+.slot-toggle button { min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+@media (max-width: 380px) {
+  .slot-toggle button { padding: 10px 6px; font-size: 14px; gap: 4px; }
+  .slot-toggle .count { margin-left: 0; min-width: 18px; padding: 0 5px; }
+}

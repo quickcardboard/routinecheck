@@ -20,7 +20,7 @@ import { BaseBadge, ScoreRing, SEVERITY_STYLE, verdict } from './ui';
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, DropIcon, MoonIcon, PlusIcon, SparkleIcon, SunIcon } from './icons';
 
 const SLOT_ICON: Record<Slot, (p: { size?: number }) => JSX.Element> = { am: SunIcon, pm: MoonIcon, wash: DropIcon, refresh: SparkleIcon };
-const SLOT_SHORT: Record<Slot, string> = { am: 'AM', pm: 'PM', wash: 'Wash day', refresh: 'Between washes' };
+const SLOT_SHORT: Record<Slot, string> = { am: 'AM', pm: 'PM', wash: 'Wash day', refresh: 'In-between' };
 
 export function RoutineScreen({
   store,
@@ -303,7 +303,7 @@ function HairGuide({ slot }: { slot: Slot }) {
   const steps = slot === 'refresh' ? REFRESH_STEPS : WASH_STEPS;
   return (
     <details className="hair-guide">
-      <summary>{slot === 'refresh' ? 'Between washes: how to' : 'Wash day: the right order'}</summary>
+      <summary>{slot === 'refresh' ? 'In-between days: how to' : 'Wash day: the right order'}</summary>
       <ol>
         {steps.map(([t, d]) => (
           <li key={t}>
