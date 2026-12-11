@@ -48,7 +48,7 @@ export function ConflictSheet({
   return (
     <Sheet title={conflict.title} onClose={onClose}>
       <span className="pill-badge" style={{ background: s.tint, color: s.color }}>
-        {s.icon} {conflict.shortBadge}
+        {conflict.shortBadge}
       </span>
       <div className="involved">
         {[a, b].filter(Boolean).map((i) => (
@@ -61,7 +61,7 @@ export function ConflictSheet({
       <h3>Why it matters</h3>
       <p>{conflict.explanation}</p>
       <h3>How to fix it</h3>
-      <p className="fix">✨ {conflict.actionableFix}</p>
+      <p className="fix">{conflict.actionableFix}</p>
 
       {swaps.length > 0 && swapTarget && (
         <>

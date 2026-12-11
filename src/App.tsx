@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { QuizScreen } from './components/QuizScreen';
 import { RoutineScreen } from './components/RoutineScreen';
+import { BottleIcon, ListCheckIcon } from './components/icons';
 import { Tutorial, TUTORIAL_SEEN_KEY } from './components/Tutorial';
 import { PRESETS } from './data/presets';
 import type { Slot } from './lib/engine/types';
@@ -26,12 +27,12 @@ export function App() {
     <div className="app">
       <header className="top">
         <button className="guide-btn" onClick={() => setGuide(true)}>
-          ✨ Guide
+          How it works
         </button>
         <h1 className="logo">
           Routine<em>Check</em>
         </h1>
-        <p className="tagline">Will your skincare & makeup play nice? 💗</p>
+        <p className="tagline">Will your skincare & makeup play nice?</p>
       </header>
 
       <main>
@@ -41,10 +42,10 @@ export function App() {
 
       <nav className="bottom-nav">
         <button className={tab === 'routine' ? 'active' : ''} onClick={() => setTab('routine')}>
-          <span>🧴</span>My Routine
+          <BottleIcon size={22} />My Routine
         </button>
         <button className={tab === 'quiz' ? 'active' : ''} onClick={() => setTab('quiz')}>
-          <span>🌸</span>Skin & Hair Quiz
+          <ListCheckIcon size={22} />Skin & Hair Quiz
         </button>
       </nav>
 

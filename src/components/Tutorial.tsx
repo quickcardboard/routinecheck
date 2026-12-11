@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SEVERITY_STYLE } from './ui';
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon, MoonIcon, PlusIcon, SunIcon } from './icons';
 
 export const TUTORIAL_SEEN_KEY = 'routinecheck:tutorialSeen';
 
@@ -13,19 +14,19 @@ interface Step {
 
 const Badge = ({ k }: { k: keyof typeof SEVERITY_STYLE }) => (
   <span className="tut-badge" style={{ background: SEVERITY_STYLE[k].color }}>
-    {SEVERITY_STYLE[k].icon} {SEVERITY_STYLE[k].label}
+    {SEVERITY_STYLE[k].label}
   </span>
 );
 
 const STEPS: Step[] = [
   {
     kicker: 'Welcome, boss',
-    title: 'Your skincare is an investment. Let’s protect it. 💅',
+    title: 'Your skincare is an investment. Let’s protect it.',
     visual: (
       <div className="tut-trio">
-        <span>🚫<b>Clashes</b></span>
-        <span>⚠️<b>Pilling</b></span>
-        <span>🔀<b>Order</b></span>
+        <span><i style={{ background: SEVERITY_STYLE.danger.color }} /><b>Clashes</b></span>
+        <span><i style={{ background: SEVERITY_STYLE.pilling_warning.color }} /><b>Pilling</b></span>
+        <span><i style={{ background: SEVERITY_STYLE.order_error.color }} /><b>Order</b></span>
       </div>
     ),
     body: (
@@ -37,11 +38,11 @@ const STEPS: Step[] = [
   },
   {
     kicker: 'Step 1 · Pick your shift',
-    title: 'Morning and night are two different jobs ☀️🌙',
+    title: 'Morning and night are two different jobs',
     visual: (
       <div className="tut-toggle">
-        <span className="on">☀️ AM</span>
-        <span>🌙 PM</span>
+        <span className="on"><SunIcon size={16} /> AM</span>
+        <span><MoonIcon size={16} /> PM</span>
       </div>
     ),
     body: (
@@ -53,7 +54,7 @@ const STEPS: Step[] = [
   },
   {
     kicker: 'Step 2 · Add your products',
-    title: 'Point, scan, done. 📸',
+    title: 'Point, scan, done.',
     visual: (
       <div className="tut-phone">
         <div className="tut-frame">
@@ -65,17 +66,17 @@ const STEPS: Step[] = [
     ),
     body: (
       <ul>
-        <li>Tap <b>＋ Add product</b> and point your camera at the <b>barcode</b>. It scans by itself.</li>
+        <li>Tap <b>+ Add product</b> and point your camera at the <b>barcode</b>. It scans by itself.</li>
         <li>Not found? Flip to the <b>ingredient list</b> and hold still.</li>
-        <li>K-beauty and J-beauty labels work too, <b>translated to English</b> for you. 🇰🇷🇯🇵</li>
-        <li>No luck? <b>🔎 Search</b>, or <b>📋 Paste</b> the list from the brand’s site.</li>
+        <li>K-beauty and J-beauty labels work too, <b>translated to English</b> for you.</li>
+        <li>No luck? <b>Search</b> by name, or <b>Paste</b> the list from the brand’s site.</li>
       </ul>
     ),
-    tip: <>Good light and a flat label make the fastest scan. Tap 🔦 for the flashlight.</>,
+    tip: <>Good light and a flat label make the fastest scan. Tap the flashlight button in dim rooms.</>,
   },
   {
     kicker: 'Step 3 · Double-check',
-    title: 'Give it a quick once-over ✅',
+    title: 'Give it a quick once-over',
     visual: (
       <div className="tut-review">
         <span className="tut-chip">niacinamide</span>
@@ -94,7 +95,7 @@ const STEPS: Step[] = [
   },
   {
     kicker: 'Step 4 · Read the results',
-    title: 'Your score, decoded 💯',
+    title: 'Your score, decoded',
     visual: (
       <div className="tut-score">
         <div className="tut-ring"><span>72</span></div>
@@ -111,23 +112,23 @@ const STEPS: Step[] = [
         Products stack in the order you apply them. A <b>solid green line</b> means they play nice. A <b>dashed colored line with a badge</b> means something’s off. Tap any badge for the why and the fix.
       </p>
     ),
-    tip: <>Fix 🚫 clashes first. 💛 Caution is a “keep an eye on it.”</>,
+    tip: <>Fix chemical clashes first. Caution means “keep an eye on it.”</>,
   },
   {
     kicker: 'Step 5 · Fix it',
-    title: 'One tap. Perfect order. 🪄',
+    title: 'One tap. Perfect order.',
     visual: (
       <div className="tut-fix">
-        <span className="tut-magic">🪄 Auto-Fix Order</span>
-        <span className="tut-ctrl">▲</span>
-        <span className="tut-ctrl">▼</span>
-        <span className="tut-ctrl">✕</span>
+        <span className="tut-magic">Auto-fix order</span>
+        <span className="tut-ctrl"><ChevronUpIcon size={16} /></span>
+        <span className="tut-ctrl"><ChevronDownIcon size={16} /></span>
+        <span className="tut-ctrl"><CloseIcon size={15} /></span>
       </div>
     ),
     body: (
       <ul>
-        <li><b>🪄 Auto-Fix Order</b> puts everything in the right sequence for you.</li>
-        <li>Prefer control? <b>▲ ▼</b> moves a product, <b>✕</b> removes it.</li>
+        <li><b>Auto-fix order</b> puts everything in the right sequence for you.</li>
+        <li>Prefer control? The <b>up and down arrows</b> move a product, the <b>×</b> removes it.</li>
         <li>Two products clash? Tap the badge and we’ll suggest a swap, or tell you to split them between AM and PM.</li>
       </ul>
     ),
@@ -135,7 +136,7 @@ const STEPS: Step[] = [
   },
   {
     kicker: 'Step 6 · Not sure where to start?',
-    title: 'Let the quiz build it for you 🌸',
+    title: 'Let the quiz build it for you',
     visual: (
       <div className="tut-quiz">
         <span>Oily</span><span className="on">Combination</span><span>Dry</span><span>Sensitive</span>
@@ -150,17 +151,17 @@ const STEPS: Step[] = [
   },
   {
     kicker: 'Step 7 · Show it off',
-    title: 'Post your routine 📲',
+    title: 'Post your routine',
     visual: (
       <div className="tut-story">
         <b>RoutineCheck</b>
         <span className="tut-story-score">92</span>
-        <span>My AM routine ✨</span>
+        <span>My AM routine</span>
       </div>
     ),
     body: (
       <p>
-        Tap <b>📲 Share card</b> to make a Story-ready card of your routine and score. Post it, save it, or send it to the group chat.
+        Tap <b>Share card</b> to make a Story-ready card of your routine and score. Post it, save it, or send it to the group chat.
       </p>
     ),
   },
@@ -221,16 +222,16 @@ export function Tutorial({ onClose, onTryDemo }: { onClose: () => void; onTryDem
         {last ? (
           <>
             <div className="tut-visual">
-              <div className="tut-trio big"><span>💖</span></div>
+              <div className="tut-ring big"><span>92</span></div>
             </div>
             <p className="tut-kicker">You’re ready</p>
-            <h2 className="tut-title">Practice run? Let’s go. 💖</h2>
+            <h2 className="tut-title">Practice run? Let’s go.</h2>
             <div className="tut-body">
               <p>
-                Load a demo morning routine with a few classic mistakes baked in. Find the badges, read the fixes, then hit <b>🪄 Auto-Fix Order</b> and watch your score glow up.
+                Load a demo morning routine with a few classic mistakes baked in. Find the badges, read the fixes, then hit <b>Auto-fix order</b> and watch your score glow up.
               </p>
             </div>
-            <p className="tut-tip">Need this guide again? Tap <b>✨ Guide</b> at the top anytime.</p>
+            <p className="tut-tip">Need this guide again? Tap <b>How it works</b> at the top anytime.</p>
           </>
         ) : (
           <>
@@ -238,7 +239,7 @@ export function Tutorial({ onClose, onTryDemo }: { onClose: () => void; onTryDem
             <p className="tut-kicker">{s.kicker}</p>
             <h2 className="tut-title">{s.title}</h2>
             <div className="tut-body">{s.body}</div>
-            {s.tip && <p className="tut-tip">💡 {s.tip}</p>}
+            {s.tip && <p className="tut-tip"><b>Tip</b> {s.tip}</p>}
           </>
         )}
       </div>
@@ -262,7 +263,7 @@ export function Tutorial({ onClose, onTryDemo }: { onClose: () => void; onTryDem
                 onTryDemo();
               }}
             >
-              Try the demo ✨
+              Try the demo
             </button>
           </>
         ) : (

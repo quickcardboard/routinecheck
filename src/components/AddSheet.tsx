@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { buildProduct, classifyIngredients, parseIngredientList } from '../lib/engine/parser';
 import { hasCjk } from '../lib/engine/cjkInci';
+import { CameraIcon, ClipboardIcon, SearchIcon } from './icons';
 import { CATEGORY_LABEL, CATEGORY_ORDER, type Product, type ProductCategory } from '../lib/engine/types';
 import type { RoutineStore } from '../lib/store';
 import { ScanTab, type ScanDraft } from './ScanTab';
@@ -29,9 +30,9 @@ export function AddSheet({ store, onAdd, onClose }: { store: RoutineStore; onAdd
         <>
           <div className="tabs" role="tablist">
             {([
-              ['scan', '📸', 'Scan'],
-              ['search', '🔎', 'Search'],
-              ['paste', '📋', 'Paste'],
+              ['scan', <CameraIcon />, 'Scan'],
+              ['search', <SearchIcon />, 'Search'],
+              ['paste', <ClipboardIcon />, 'Paste'],
             ] as const).map(([id, icon, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
                 <span className="tab-icon">{icon}</span>
@@ -161,11 +162,11 @@ function ReviewForm({ draft, onBack, onAdd }: { draft: Draft; onBack: () => void
       </div>
 
       {sourceLang && (
-        <p className="translated-note">🌐 Translated from {sourceLang} to standard English ingredient names.</p>
+        <p className="translated-note">Translated from {sourceLang} to standard English ingredient names.</p>
       )}
       {untranslated.length > 0 && (
         <p className="untranslated">
-          ⚠️ Couldn’t translate {untranslated.length === 1 ? 'this name' : `${untranslated.length} names`}: <strong>{untranslated.join(', ')}</strong>. It may be a misread or a rare ingredient. Type the English name from the label, or it will be left out.
+          Couldn’t translate {untranslated.length === 1 ? 'this name' : `${untranslated.length} names`}: <strong>{untranslated.join(', ')}</strong>. It may be a misread or a rare ingredient. Type the English name from the label, or it will be left out.
         </p>
       )}
       <label className="field">

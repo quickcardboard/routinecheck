@@ -3,6 +3,7 @@ import { analyzeRoutine } from '../lib/engine/conflictEngine';
 import { CATEGORY_LABEL, type Product, type Slot } from '../lib/engine/types';
 import type { RoutineStore } from '../lib/store';
 import { BASE_STYLE, SEVERITY_STYLE, ScoreRing, verdict } from './ui';
+import { ShareIcon } from './icons';
 
 function summarize(store: RoutineStore) {
   const slots = (['am', 'pm'] as Slot[]).map((slot) => {
@@ -35,7 +36,7 @@ function StoryCard({ data }: { data: ReturnType<typeof summarize> }) {
       </div>
       {data.slots.map((s) => (
         <div key={s.slot} className="story-stack">
-          <div className="story-slot">{s.slot === 'am' ? '☀️ Morning' : '🌙 Night'}</div>
+          <div className="story-slot">{s.slot === 'am' ? 'Morning' : 'Night'}</div>
           {s.products.slice(0, maxRows).map((p: Product, i) => (
             <div key={i} className="story-row">
               <span className="story-n">{i + 1}</span>
@@ -43,7 +44,7 @@ function StoryCard({ data }: { data: ReturnType<typeof summarize> }) {
                 {p.name}
                 <em>{CATEGORY_LABEL[p.category]}</em>
               </span>
-              <span className="story-base">{BASE_STYLE[p.baseType].icon}</span>
+              <span className="story-base" style={{ background: BASE_STYLE[p.baseType].fg }} title={BASE_STYLE[p.baseType].label} />
             </div>
           ))}
           {s.products.length > maxRows && <div className="story-more">+{s.products.length - maxRows} more</div>}
@@ -53,13 +54,13 @@ function StoryCard({ data }: { data: ReturnType<typeof summarize> }) {
         {data.top ? (
           <>
             <strong style={{ color: SEVERITY_STYLE[data.top.severity].color }}>
-              {SEVERITY_STYLE[data.top.severity].icon} {data.top.shortBadge}
+              {data.top.shortBadge}
             </strong>
             <span>{data.top.title}</span>
           </>
         ) : (
           <>
-            <strong style={{ color: '#5f9c77' }}>💗 No clashes</strong>
+            <strong style={{ color: '#5f9c77' }}>No clashes</strong>
             <span>No clashes, pilling or layering mistakes</span>
           </>
         )}
@@ -102,7 +103,7 @@ export function ExportButton({ store }: { store: RoutineStore }) {
 
   return (
     <>
-      <button className="btn" onClick={() => setShow(true)}>📲 Share card</button>
+      <button className="btn" onClick={() => setShow(true)}><ShareIcon size={16} /> Share card</button>
       {show && (
         <div className="sheet-backdrop" onClick={() => setShow(false)}>
           <div className="export-modal" onClick={(e) => e.stopPropagation()}>

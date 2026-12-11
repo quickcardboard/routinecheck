@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isKnownIngredient, mergeIngredientLists, parseIngredientList, scoreIngredientList } from '../lib/engine/parser';
 import { hasCjk } from '../lib/engine/cjkInci';
+import { FlashlightIcon, ImageIcon } from './icons';
 import type { Product } from '../lib/engine/types';
 import { lookupBarcode } from '../lib/scan/barcode';
 import {
@@ -300,7 +301,7 @@ export function ScanTab({
       <div className="lang-chips" role="radiogroup" aria-label="Label language">
         {(['auto', ...LANGS] as LangChoice[]).map((c) => (
           <button key={c} role="radio" aria-checked={choice === c} className={choice === c ? 'on' : ''} onClick={() => pickLanguage(c)}>
-            {c === 'auto' ? `✨ Auto${choice === 'auto' && lockedRef.current ? ` · ${OCR_LANG_LABEL[lang]}` : ''}` : OCR_LANG_LABEL[c]}
+            {c === 'auto' ? `Auto${choice === 'auto' && lockedRef.current ? ` · ${OCR_LANG_LABEL[lang]}` : ''}` : OCR_LANG_LABEL[c]}
           </button>
         ))}
       </div>
@@ -315,7 +316,7 @@ export function ScanTab({
             {reading && <div className="scan-line" />}
           </div>
           {torch !== null && (
-            <button className={`torch ${torch ? 'on' : ''}`} onClick={toggleTorch} aria-label="Flashlight">🔦</button>
+            <button className={`torch ${torch ? 'on' : ''}`} onClick={toggleTorch} aria-label="Flashlight"><FlashlightIcon size={20} /></button>
           )}
           <div className="viewfinder-status">{phase === 'starting' ? 'Opening camera…' : status}</div>
         </div>
@@ -326,7 +327,7 @@ export function ScanTab({
       )}
 
       {barcode?.status === 'missing' && (
-        <p className="scan-note">💡 We’ll remember this barcode once you scan its ingredients, so next time it’s instant.</p>
+        <p className="scan-note">We’ll remember this barcode once you scan its ingredients, so next time it’s instant.</p>
       )}
 
       {found.length > 0 && (
@@ -345,17 +346,17 @@ export function ScanTab({
       <div className="row">
         <label className="btn btn-ghost grow center">
           <input type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
-          {uploading ? 'Reading photo…' : '🖼️ Upload a photo'}
+          {uploading ? 'Reading photo…' : <><ImageIcon /> Upload a photo</>}
         </label>
         {found.length >= 2 && (
           <button
             className="btn btn-primary grow"
             onClick={() => {
               const b = bestRef.current;
-              if (b) finish({ name: '', brand: '', ingredientsText: b.text, source: 'ocr', barcode: barcodeRef.current });
+              if (b) finish({ name: '', brand: '', ingredientsText: b.text, source: 'ocr', barcode: barcodeRef.current, translatedFrom: lockedRef.current ? TRANSLATED[langRef.current] : undefined });
             }}
           >
-            Use this ✓
+            Use this list
           </button>
         )}
       </div>

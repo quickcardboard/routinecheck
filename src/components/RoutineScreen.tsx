@@ -7,6 +7,7 @@ import { AddSheet } from './AddSheet';
 import { ConflictSheet } from './ConflictSheet';
 import { ExportButton } from './ExportCard';
 import { BaseBadge, ScoreRing, SEVERITY_STYLE, verdict } from './ui';
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon, MoonIcon, PlusIcon, SunIcon } from './icons';
 
 export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; slot: Slot; setSlot: (s: Slot) => void }) {
   const [adding, setAdding] = useState(false);
@@ -39,7 +40,7 @@ export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; s
       <div className="slot-toggle" role="tablist">
         {(['am', 'pm'] as const).map((s) => (
           <button key={s} role="tab" aria-selected={slot === s} className={slot === s ? 'active' : ''} onClick={() => setSlot(s)}>
-            {s === 'am' ? '☀️ AM' : '🌙 PM'} <span className="count">{s === 'am' ? amCount : pmCount}</span>
+            {s === 'am' ? <SunIcon size={17} /> : <MoonIcon size={17} />} {s.toUpperCase()} <span className="count">{s === 'am' ? amCount : pmCount}</span>
           </button>
         ))}
       </div>
@@ -54,7 +55,7 @@ export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; s
               setSlot(p.slot);
             }}
           >
-            {p.emoji} {p.label}
+            {p.label}
           </button>
         ))}
       </div>
@@ -77,7 +78,7 @@ export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; s
         <div className="actions">
           {hasOrderIssue && (
             <button className="btn btn-primary" onClick={() => store.autoFix(slot)}>
-              🪄 Auto-Fix Order
+              Auto-fix order
             </button>
           )}
           <ExportButton store={store} />
@@ -110,14 +111,14 @@ export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; s
                   <div className="card-brand">{product.brand}</div>
                   {worst && !shownOnConnector && (
                     <button className="mini-badge" style={{ background: SEVERITY_STYLE[worst.severity].color }} onClick={() => setOpenConflict(worst)}>
-                      {SEVERITY_STYLE[worst.severity].icon} {worst.shortBadge}
+                      {worst.shortBadge}
                     </button>
                   )}
                 </div>
                 <div className="card-ctrl">
-                  <button aria-label="Move up" disabled={idx === 0} onClick={() => store.move(slot, entry.key, -1)}>▲</button>
-                  <button aria-label="Move down" disabled={!next} onClick={() => store.move(slot, entry.key, 1)}>▼</button>
-                  <button aria-label="Remove" onClick={() => store.remove(slot, entry.key)}>✕</button>
+                  <button aria-label="Move up" disabled={idx === 0} onClick={() => store.move(slot, entry.key, -1)}><ChevronUpIcon size={16} /></button>
+                  <button aria-label="Move down" disabled={!next} onClick={() => store.move(slot, entry.key, 1)}><ChevronDownIcon size={16} /></button>
+                  <button aria-label="Remove" onClick={() => store.remove(slot, entry.key)}><CloseIcon size={15} /></button>
                 </div>
               </li>
               {next && (
@@ -133,7 +134,7 @@ export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; s
                   </svg>
                   {link && (
                     <button className="link-badge" style={{ background: SEVERITY_STYLE[link.severity].color }} onClick={() => setOpenConflict(link)}>
-                      {SEVERITY_STYLE[link.severity].icon} {link.shortBadge}
+                      {link.shortBadge}
                     </button>
                   )}
                 </li>
@@ -145,7 +146,7 @@ export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; s
 
       {items.length === 0 && (
         <div className="empty">
-          <div className="empty-emoji">{slot === 'am' ? '☀️' : '🌙'}</div>
+          <div className="empty-emoji">{slot === 'am' ? <SunIcon size={36} /> : <MoonIcon size={36} />}</div>
           <p>Your {slot.toUpperCase()} routine is empty.</p>
           <p className="muted">Scan a product, take the quiz, or tap a preset above.</p>
         </div>
@@ -157,7 +158,7 @@ export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; s
           {analysis.conflicts.map((c) => (
             <button key={c.id} className="issue" onClick={() => setOpenConflict(c)} style={{ borderLeftColor: SEVERITY_STYLE[c.severity].color }}>
               <span className="issue-badge" style={{ color: SEVERITY_STYLE[c.severity].color }}>
-                {SEVERITY_STYLE[c.severity].icon} {c.shortBadge}
+                {c.shortBadge}
               </span>
               <span className="issue-title">{c.title}</span>
               <span className="issue-fix">{c.actionableFix}</span>
@@ -167,7 +168,7 @@ export function RoutineScreen({ store, slot, setSlot }: { store: RoutineStore; s
       )}
 
       <button className="fab" onClick={() => setAdding(true)} aria-label="Add product">
-        ＋ Add product
+        <PlusIcon size={18} /> Add product
       </button>
 
       {adding && (

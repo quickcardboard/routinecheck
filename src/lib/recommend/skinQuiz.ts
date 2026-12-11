@@ -41,52 +41,52 @@ export const SKIN_QUESTIONS = {
   skinType: {
     q: 'By midday, your skin usually feels…',
     options: [
-      { value: 'oily', label: 'Shiny all over', emoji: '✨' },
-      { value: 'combination', label: 'Shiny T-zone, normal/dry cheeks', emoji: '🌗' },
-      { value: 'dry', label: 'Tight, flaky or rough', emoji: '🏜️' },
-      { value: 'normal', label: 'Comfortable, not shiny', emoji: '😌' },
+      { value: 'oily', label: 'Shiny all over' },
+      { value: 'combination', label: 'Shiny T-zone, normal/dry cheeks' },
+      { value: 'dry', label: 'Tight, flaky or rough' },
+      { value: 'normal', label: 'Comfortable, not shiny' },
     ],
   },
   sensitive: {
     q: 'Does your skin often sting, burn or turn red from new products?',
     options: [
-      { value: true, label: 'Yes, it’s sensitive', emoji: '🥀' },
-      { value: false, label: 'Rarely', emoji: '💪' },
+      { value: true, label: 'Yes, it’s sensitive' },
+      { value: false, label: 'Rarely' },
     ],
   },
   concerns: {
     q: 'What do you want to work on? (pick up to 3)',
     options: [
-      { value: 'acne', label: 'Breakouts', emoji: '🔴' },
-      { value: 'dark_spots', label: 'Dark spots / marks', emoji: '🟤' },
-      { value: 'aging', label: 'Fine lines', emoji: '⏳' },
-      { value: 'redness', label: 'Redness', emoji: '🌹' },
-      { value: 'texture', label: 'Bumpy texture', emoji: '🧱' },
-      { value: 'pores', label: 'Large pores', emoji: '🔍' },
-      { value: 'dullness', label: 'Dullness', emoji: '🌫️' },
-      { value: 'dehydrated', label: 'Dehydration', emoji: '💧' },
+      { value: 'acne', label: 'Breakouts' },
+      { value: 'dark_spots', label: 'Dark spots / marks' },
+      { value: 'aging', label: 'Fine lines' },
+      { value: 'redness', label: 'Redness' },
+      { value: 'texture', label: 'Bumpy texture' },
+      { value: 'pores', label: 'Large pores' },
+      { value: 'dullness', label: 'Dullness' },
+      { value: 'dehydrated', label: 'Dehydration' },
     ],
   },
   experience: {
     q: 'How familiar are you with actives (retinol, acids)?',
     options: [
-      { value: 'beginner', label: 'New to them', emoji: '🌱' },
-      { value: 'some', label: 'Tried a few', emoji: '🌿' },
-      { value: 'experienced', label: 'Use them regularly', emoji: '🌳' },
+      { value: 'beginner', label: 'New to them' },
+      { value: 'some', label: 'Tried a few' },
+      { value: 'experienced', label: 'Use them regularly' },
     ],
   },
   wearsMakeup: {
     q: 'Do you wear foundation or skin tint most days?',
     options: [
-      { value: true, label: 'Yes', emoji: '💄' },
-      { value: false, label: 'No', emoji: '🙅' },
+      { value: true, label: 'Yes' },
+      { value: false, label: 'No' },
     ],
   },
   minimal: {
     q: 'How many steps do you want?',
     options: [
-      { value: true, label: 'Keep it minimal', emoji: '⚡' },
-      { value: false, label: 'Full routine', emoji: '🧴' },
+      { value: true, label: 'Keep it minimal' },
+      { value: false, label: 'Full routine' },
     ],
   },
 } as const;

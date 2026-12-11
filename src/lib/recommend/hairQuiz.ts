@@ -17,7 +17,6 @@ export interface HairAnswers {
 
 export interface HairStep {
   step: string;
-  emoji: string;
   lookFor: string;
   avoid?: string;
   frequency: string;
@@ -33,38 +32,38 @@ export const HAIR_QUESTIONS = {
   pattern: {
     q: 'When your hair air-dries, it’s…',
     options: [
-      { value: 'straight', label: 'Straight', emoji: '➖' },
-      { value: 'wavy', label: 'Wavy (S-shapes)', emoji: '〰️' },
-      { value: 'curly', label: 'Curly (loops/ringlets)', emoji: '➰' },
-      { value: 'coily', label: 'Coily (tight coils/zig-zags)', emoji: '🌀' },
+      { value: 'straight', label: 'Straight' },
+      { value: 'wavy', label: 'Wavy (S-shapes)' },
+      { value: 'curly', label: 'Curly (loops/ringlets)' },
+      { value: 'coily', label: 'Coily (tight coils/zig-zags)' },
     ],
   },
   thickness: {
     q: 'A single strand between your fingers feels…',
     options: [
-      { value: 'fine', label: 'Barely there (fine)', emoji: '🪶' },
-      { value: 'medium', label: 'Like thread (medium)', emoji: '🧵' },
-      { value: 'thick', label: 'Coarse and strong (thick)', emoji: '🪢' },
+      { value: 'fine', label: 'Barely there (fine)' },
+      { value: 'medium', label: 'Like thread (medium)' },
+      { value: 'thick', label: 'Coarse and strong (thick)' },
     ],
   },
   scalp: {
     q: 'A day after washing, your scalp is…',
     options: [
-      { value: 'oily', label: 'Greasy at the roots', emoji: '🛢️' },
-      { value: 'normal', label: 'Fine', emoji: '👌' },
-      { value: 'dry', label: 'Tight or itchy', emoji: '🏜️' },
-      { value: 'flaky', label: 'Flaky / dandruff', emoji: '❄️' },
+      { value: 'oily', label: 'Greasy at the roots' },
+      { value: 'normal', label: 'Fine' },
+      { value: 'dry', label: 'Tight or itchy' },
+      { value: 'flaky', label: 'Flaky / dandruff' },
     ],
   },
   concerns: {
     q: 'Anything else going on? (pick any)',
     options: [
-      { value: 'frizz', label: 'Frizz', emoji: '⚡' },
-      { value: 'damage', label: 'Breakage / split ends', emoji: '✂️' },
-      { value: 'color', label: 'Color-treated / bleached', emoji: '🎨' },
-      { value: 'volume', label: 'Want more volume', emoji: '🎈' },
-      { value: 'heat', label: 'I heat-style often', emoji: '🔥' },
-      { value: 'thinning', label: 'Thinning / shedding', emoji: '🍂' },
+      { value: 'frizz', label: 'Frizz' },
+      { value: 'damage', label: 'Breakage / split ends' },
+      { value: 'color', label: 'Color-treated / bleached' },
+      { value: 'volume', label: 'Want more volume' },
+      { value: 'heat', label: 'I heat-style often' },
+      { value: 'thinning', label: 'Thinning / shedding' },
     ],
   },
 } as const;
@@ -89,14 +88,12 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (a.scalp === 'flaky') {
     steps.push({
       step: 'Anti-dandruff shampoo',
-      emoji: '🧴',
       lookFor: 'Zinc pyrithione, ketoconazole or selenium sulfide. Leave on the scalp 3–5 minutes before rinsing.',
       frequency: '2–3× a week, alternating with your regular shampoo',
     });
   }
   steps.push({
     step: a.scalp === 'flaky' ? 'Regular shampoo (other wash days)' : 'Shampoo',
-    emoji: '🫧',
     lookFor:
       textured || has('color') || a.scalp === 'dry'
         ? 'Sulfate-free, gentle cleansers (e.g. cocamidopropyl betaine, sodium cocoyl isethionate). Focus on the scalp, not the lengths.'
@@ -110,7 +107,6 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (a.scalp === 'oily' || has('volume')) {
     steps.push({
       step: 'Clarifying shampoo',
-      emoji: '🧼',
       lookFor: 'A clarifying shampoo to remove product and oil build-up.',
       avoid: has('color') ? 'Using it more than every 2 weeks on colored hair.' : undefined,
       frequency: 'Once every 1–2 weeks',
@@ -120,7 +116,6 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   // ---------- Conditioner ----------
   steps.push({
     step: 'Conditioner',
-    emoji: '🫗',
     lookFor:
       a.thickness === 'fine' && !textured
         ? 'Lightweight conditioner on mid-lengths to ends only.'
@@ -135,7 +130,6 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (has('damage') || has('color') || has('heat')) {
     steps.push({
       step: 'Repair mask / bond treatment',
-      emoji: '🛠️',
       lookFor: 'Bond-building treatment or a mask with proteins (hydrolyzed keratin, wheat protein) to strengthen damaged strands.',
       avoid: 'Overdoing protein — if hair turns stiff or straw-like, switch to a moisture mask.',
       frequency: 'Once a week',
@@ -143,7 +137,6 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   } else if (textured || a.scalp === 'dry') {
     steps.push({
       step: 'Deep-conditioning mask',
-      emoji: '💧',
       lookFor: 'Moisturizing mask (glycerin, aloe, shea, oils). Leave 10–20 min, ideally with gentle heat.',
       frequency: 'Once a week',
     });
@@ -153,7 +146,6 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (textured || has('frizz')) {
     steps.push({
       step: 'Leave-in conditioner',
-      emoji: '🌿',
       lookFor: 'Leave-in on soaking-wet hair to lock in moisture and reduce frizz.',
       frequency: 'Every wash day',
     });
@@ -161,7 +153,6 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (textured) {
     steps.push({
       step: a.pattern === 'coily' ? 'Cream + oil (LOC method)' : 'Curl cream or gel',
-      emoji: '➰',
       lookFor:
         a.pattern === 'coily'
           ? 'Layer Leave-in → Oil → Cream to seal moisture. Define with a styling cream.'
@@ -172,7 +163,6 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   } else if (has('volume')) {
     steps.push({
       step: 'Root-lift spray or mousse',
-      emoji: '🎈',
       lookFor: 'Lightweight volumizing mousse at the roots before blow-drying.',
       frequency: 'When styling',
     });
@@ -180,7 +170,6 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if (has('heat')) {
     steps.push({
       step: 'Heat protectant',
-      emoji: '🔥',
       lookFor: 'Heat protectant spray before any blow-dryer, straightener or curling iron. Keep tools under ~185°C / 365°F.',
       frequency: 'Every time you heat-style',
     });
@@ -188,7 +177,6 @@ export function recommendHairRoutine(a: HairAnswers): HairRecommendation {
   if ((a.thickness !== 'fine' || has('damage')) && !(a.scalp === 'oily' && a.thickness === 'fine')) {
     steps.push({
       step: 'Hair oil / serum (ends)',
-      emoji: '🫒',
       lookFor: 'A few drops of a light oil or silicone serum on the ends to smooth and protect.',
       avoid: a.thickness === 'fine' ? 'Applying near the roots — it will weigh fine hair down.' : undefined,
       frequency: 'After styling, as needed',

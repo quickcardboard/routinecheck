@@ -10,6 +10,7 @@ import {
 } from '../lib/recommend/skinQuiz';
 import type { RoutineStore } from '../lib/store';
 import { BaseBadge } from './ui';
+import { MoonIcon, SunIcon } from './icons';
 
 type Kind = 'skin' | 'hair';
 type Question = { q: string; options: readonly { value: unknown; label: string; emoji: string }[] };
@@ -64,7 +65,6 @@ function Stepper({
                 }
               }}
             >
-              <span className="quiz-emoji">{o.emoji}</span>
               {o.label}
             </button>
           );
@@ -94,7 +94,7 @@ function StepList({ steps }: { steps: RecommendedStep[] }) {
               <div className="rec-label">{s.label}</div>
               <p className="rec-look">{s.lookFor}</p>
               {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
-              {s.frequency && <p className="rec-freq">🗓 {s.frequency}</p>}
+              {s.frequency && <p className="rec-freq">{s.frequency}</p>}
               <div className="rec-example">
                 <span className="muted">Example: {p.name}</span>
                 <BaseBadge base={p.baseType} />
@@ -119,8 +119,8 @@ export function QuizScreen({ store, goToRoutine }: { store: RoutineStore; goToRo
   return (
     <div className="screen">
       <div className="slot-toggle" role="tablist">
-        <button className={kind === 'skin' ? 'active' : ''} onClick={() => setKind('skin')}>🌸 Skin quiz</button>
-        <button className={kind === 'hair' ? 'active' : ''} onClick={() => setKind('hair')}>💇‍♀️ Hair quiz</button>
+        <button className={kind === 'skin' ? 'active' : ''} onClick={() => setKind('skin')}>Skin quiz</button>
+        <button className={kind === 'hair' ? 'active' : ''} onClick={() => setKind('hair')}>Hair quiz</button>
       </div>
 
       {kind === 'skin' && !skinRec && (
@@ -139,11 +139,11 @@ export function QuizScreen({ store, goToRoutine }: { store: RoutineStore; goToRo
               goToRoutine();
             }}
           >
-            ✨ Load into my routine
+            Load into my routine
           </button>
-          <h2 className="slot-h">☀️ Morning</h2>
+          <h2 className="slot-h"><SunIcon /> Morning</h2>
           <StepList steps={skinRec.am} />
-          <h2 className="slot-h">🌙 Night</h2>
+          <h2 className="slot-h"><MoonIcon /> Night</h2>
           <StepList steps={skinRec.pm} />
           {skinRec.notes.length > 0 && (
             <ul className="notes">
@@ -160,16 +160,16 @@ export function QuizScreen({ store, goToRoutine }: { store: RoutineStore; goToRo
       {kind === 'hair' && hairRec && (
         <div className="results-page">
           <h1 className="display">Your hair routine</h1>
-          <div className="wash-pill">🚿 Wash: <strong>{hairRec.washFrequency}</strong></div>
+          <div className="wash-pill">Wash: <strong>{hairRec.washFrequency}</strong></div>
           <ol className="rec-list">
             {hairRec.steps.map((s, n) => (
               <li key={n} className="rec">
-                <div className="rec-n">{s.emoji}</div>
+                <div className="rec-n">{n + 1}</div>
                 <div>
                   <div className="rec-label">{s.step}</div>
                   <p className="rec-look">{s.lookFor}</p>
                   {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
-                  <p className="rec-freq">🗓 {s.frequency}</p>
+                  <p className="rec-freq">{s.frequency}</p>
                 </div>
               </li>
             ))}

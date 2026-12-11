@@ -358,12 +358,18 @@ label.btn { cursor: pointer; }
 /* mini illustrations */
 .tut-trio { display: flex; gap: 12px; }
 .tut-trio span {
-  display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 34px;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
   width: 92px; padding: 18px 0 14px; border-radius: 22px; background: #fff; box-shadow: var(--shadow);
 }
 .tut-trio span:nth-child(2) { transform: translateY(-14px); }
 .tut-trio b { font-size: 13px; color: var(--plum); }
-.tut-trio.big span { width: 130px; font-size: 64px; padding: 24px 0; transform: none; animation: tut-pulse 1.8s ease-in-out infinite; }
+.tut-trio i { width: 30px; height: 30px; border-radius: 50%; opacity: .9; }
+.tut-ring.big { width: 140px; height: 140px; background: conic-gradient(var(--rose) 0 92%, var(--blush-2) 92% 100%); animation: tut-pulse 1.8s ease-in-out infinite; }
+.tut-ring.big span { width: 112px; height: 112px; font-size: 40px; }
+.tut-tip b { color: var(--rose-deep); margin-right: 4px; }
+.icon { flex: none; vertical-align: -0.2em; }
+.tut-toggle span, .slot-toggle button, .fab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.tut-ctrl .icon, .card-ctrl .icon { vertical-align: middle; }
 .tut-toggle { display: flex; padding: 5px; border-radius: 999px; background: #fff; box-shadow: var(--shadow); }
 .tut-toggle span { padding: 12px 26px; border-radius: 999px; font-weight: 700; color: var(--muted); }
 .tut-toggle span.on { color: #fff; background: linear-gradient(135deg, #f38bab, var(--rose)); box-shadow: 0 4px 14px rgba(217,102,138,.35); }
@@ -409,7 +415,7 @@ label.btn { cursor: pointer; }
 @keyframes tut-slide { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
 @keyframes tut-scan { 0%, 100% { top: 18%; } 50% { top: 74%; } }
 @keyframes tut-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
-@media (prefers-reduced-motion: reduce) { .tut, .tut-slide, .tut-scanline, .tut-magic, .tut-trio.big span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tut, .tut-slide, .tut-scanline, .tut-magic, .tut-ring.big { animation: none; } }
 
 /* short phones (iPhone SE etc.): shrink the illustration, keep the text */
 @media (max-height: 700px) {
@@ -425,3 +431,9 @@ label.btn { cursor: pointer; }
   .top { padding-top: calc(34px + env(safe-area-inset-top)); }
   .guide-btn { top: calc(6px + env(safe-area-inset-top)); }
 }
+.slot-h { display: flex; align-items: center; gap: 8px; }
+.slot-h .icon { color: var(--rose); }
+.empty-emoji { color: var(--rose); }
+.story-base { flex: none; width: 10px; height: 10px; border-radius: 50%; opacity: .85; }
+.torch { display: grid; place-items: center; color: #fff; }
+.torch.on { color: var(--plum); }
