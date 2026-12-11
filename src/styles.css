@@ -37,7 +37,7 @@ button { cursor: pointer; }
 .app { max-width: 480px; margin: 0 auto; padding: 0 16px calc(96px + env(safe-area-inset-bottom)); }
 
 /* ---------- Header ---------- */
-.top { padding: calc(18px + env(safe-area-inset-top)) 4px 6px; text-align: center; }
+.top { position: relative; padding: calc(18px + env(safe-area-inset-top)) 4px 6px; text-align: center; }
 .logo {
   font-family: var(--display); font-weight: 600; font-size: 34px; margin: 0; letter-spacing: -0.5px;
   font-variation-settings: 'SOFT' 100, 'opsz' 72;
@@ -311,3 +311,117 @@ label.btn { cursor: pointer; }
 .lang-chips button.on { background: var(--blush); color: var(--rose-deep); border-color: var(--rose); }
 .translated-note { background: #eef6ff; color: #2f5f88; border-radius: 12px; padding: 8px 12px; font-size: 13px; margin: 6px 0; }
 .untranslated { background: #fdeadf; color: #9a4a1c; border-radius: 12px; padding: 8px 12px; font-size: 13px; margin: 6px 0; }
+
+/* ---------- Tutorial / guide ---------- */
+.guide-btn {
+  position: absolute; right: 0; top: calc(10px + env(safe-area-inset-top));
+  border: 1px solid var(--blush-2); background: rgba(255,255,255,.8); color: var(--rose-deep);
+  font: inherit; font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(217,102,138,.15);
+}
+.tut {
+  position: fixed; inset: 0; z-index: 60; overflow: hidden;
+  display: flex; flex-direction: column;
+  padding: calc(16px + env(safe-area-inset-top)) 22px calc(20px + env(safe-area-inset-bottom));
+  background: linear-gradient(170deg, #fff8f4 0%, #fde6ee 55%, #f9d3df 100%);
+  max-width: 480px; margin: 0 auto;
+  animation: tut-in .35s ease;
+}
+@media (min-width: 481px) { .tut { box-shadow: 0 0 0 100vmax rgba(59,35,48,.35); } }
+.tut-blob { position: absolute; border-radius: 50%; filter: blur(40px); opacity: .55; pointer-events: none; }
+.tut-blob.a { width: 260px; height: 260px; background: #f7b6c9; top: -80px; right: -90px; }
+.tut-blob.b { width: 220px; height: 220px; background: #f3d1c4; bottom: 90px; left: -100px; }
+.tut-top { position: relative; display: flex; justify-content: space-between; align-items: center; min-height: 32px; }
+.tut-count { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--rosegold); }
+.tut-skip { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 6px 4px; }
+.tut-slide { position: relative; flex: 1; overflow-y: auto; animation: tut-slide .35s ease; padding-bottom: 8px; }
+.tut-visual { display: flex; justify-content: center; align-items: center; min-height: 170px; margin: 8px 0 14px; }
+.tut-kicker { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--rose); }
+.tut-title {
+  font-family: var(--display); font-weight: 600; font-size: 27px; line-height: 1.15; margin: 6px 0 12px;
+  font-variation-settings: 'SOFT' 100, 'opsz' 72; letter-spacing: -.3px;
+}
+.tut-body { font-size: 15.5px; line-height: 1.5; }
+.tut-body p { margin: 0 0 10px; }
+.tut-body ul { margin: 0; padding-left: 20px; }
+.tut-body li { margin-bottom: 8px; }
+.tut-body li::marker { color: var(--rose); }
+.tut-tip {
+  margin: 12px 0 0; padding: 11px 14px; border-radius: 16px; font-size: 13.5px; line-height: 1.45;
+  background: rgba(255,255,255,.75); border: 1px solid var(--blush-2);
+}
+.tut-dots { display: flex; justify-content: center; gap: 7px; margin: 12px 0; }
+.tut-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 99px; background: var(--blush-2); transition: width .25s, background .25s; }
+.tut-dots button.on { width: 24px; background: linear-gradient(90deg, #f38bab, var(--rose)); }
+.tut-nav { display: flex; gap: 10px; }
+
+/* mini illustrations */
+.tut-trio { display: flex; gap: 12px; }
+.tut-trio span {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 34px;
+  width: 92px; padding: 18px 0 14px; border-radius: 22px; background: #fff; box-shadow: var(--shadow);
+}
+.tut-trio span:nth-child(2) { transform: translateY(-14px); }
+.tut-trio b { font-size: 13px; color: var(--plum); }
+.tut-trio.big span { width: 130px; font-size: 64px; padding: 24px 0; transform: none; animation: tut-pulse 1.8s ease-in-out infinite; }
+.tut-toggle { display: flex; padding: 5px; border-radius: 999px; background: #fff; box-shadow: var(--shadow); }
+.tut-toggle span { padding: 12px 26px; border-radius: 999px; font-weight: 700; color: var(--muted); }
+.tut-toggle span.on { color: #fff; background: linear-gradient(135deg, #f38bab, var(--rose)); box-shadow: 0 4px 14px rgba(217,102,138,.35); }
+.tut-phone { width: 176px; height: 170px; border-radius: 26px; background: #3b2330; padding: 9px; box-shadow: var(--shadow); }
+.tut-frame {
+  position: relative; height: 100%; border-radius: 18px; overflow: hidden;
+  background: repeating-linear-gradient(180deg, #f6ede8 0 9px, #e9dad3 9px 11px);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.tut-frame i { position: absolute; width: 22px; height: 22px; border: 3px solid #fff; }
+.tut-frame i:nth-child(1) { top: 12px; left: 12px; border-right: 0; border-bottom: 0; border-radius: 8px 0 0 0; }
+.tut-frame i:nth-child(2) { top: 12px; right: 12px; border-left: 0; border-bottom: 0; border-radius: 0 8px 0 0; }
+.tut-frame i:nth-child(3) { bottom: 12px; left: 12px; border-right: 0; border-top: 0; border-radius: 0 0 0 8px; }
+.tut-frame i:nth-child(4) { bottom: 12px; right: 12px; border-left: 0; border-top: 0; border-radius: 0 0 8px 0; }
+.tut-scanline { position: absolute; left: 14px; right: 14px; height: 3px; border-radius: 3px; background: var(--rose); box-shadow: 0 0 12px var(--rose); animation: tut-scan 2.2s ease-in-out infinite; }
+.tut-label { white-space: nowrap; position: relative; margin-bottom: 40px; font-size: 9.5px; font-weight: 700; color: var(--plum); background: rgba(255,255,255,.9); padding: 4px 7px; border-radius: 8px; }
+.tut-review { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; max-width: 280px; padding: 16px; border-radius: 22px; background: #fff; box-shadow: var(--shadow); }
+.tut-chip { font-size: 13px; padding: 6px 11px; border-radius: 999px; background: var(--blush); color: var(--rose-deep); font-weight: 600; }
+.tut-add { width: 100%; margin-top: 6px; text-align: center; padding: 11px; border-radius: 14px; color: #fff; font-weight: 700; background: linear-gradient(135deg, #f38bab, var(--rose) 60%, var(--rose-deep)); }
+.tut-score { display: flex; align-items: center; gap: 16px; }
+.tut-ring {
+  width: 96px; height: 96px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: conic-gradient(var(--rose) 0 72%, var(--blush-2) 72% 100%);
+}
+.tut-ring span { width: 76px; height: 76px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-family: var(--display); font-size: 28px; font-weight: 600; }
+.tut-legend { display: flex; flex-direction: column; gap: 6px; }
+.tut-badge { color: #fff; font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+.tut-fix { display: flex; align-items: center; gap: 8px; padding: 16px; border-radius: 22px; background: #fff; box-shadow: var(--shadow); }
+.tut-magic { padding: 12px 16px; border-radius: 14px; color: #fff; font-weight: 700; background: linear-gradient(135deg, #f38bab, var(--rose) 60%, var(--rose-deep)); animation: tut-pulse 1.8s ease-in-out infinite; }
+.tut-ctrl { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--blush); color: var(--rose-deep); font-size: 13px; }
+.tut-quiz { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 260px; }
+.tut-quiz span { text-align: center; padding: 14px 8px; border-radius: 16px; background: #fff; font-weight: 600; box-shadow: var(--shadow); border: 2px solid transparent; }
+.tut-quiz span.on { border-color: var(--rose); color: var(--rose-deep); }
+.tut-story {
+  width: 104px; height: 170px; border-radius: 18px; padding: 12px; color: #fff; display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center;
+  background: linear-gradient(160deg, #f38bab, var(--rose) 55%, var(--rosegold)); box-shadow: 0 10px 30px rgba(184,67,106,.35); transform: rotate(-4deg);
+  font-size: 11px;
+}
+.tut-story b { font-family: var(--display); font-size: 13px; }
+.tut-story-score { font-family: var(--display); font-size: 40px; font-weight: 600; }
+
+@keyframes tut-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tut-slide { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes tut-scan { 0%, 100% { top: 18%; } 50% { top: 74%; } }
+@keyframes tut-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .tut, .tut-slide, .tut-scanline, .tut-magic, .tut-trio.big span { animation: none; } }
+
+/* short phones (iPhone SE etc.): shrink the illustration, keep the text */
+@media (max-height: 700px) {
+  .tut-visual { min-height: 0; margin: 2px 0 8px; zoom: .72; }
+  .tut-title { font-size: 23px; margin: 4px 0 8px; }
+  .tut-body { font-size: 14.5px; line-height: 1.42; }
+  .tut-body li { margin-bottom: 5px; }
+  .tut-tip { margin-top: 8px; padding: 9px 12px; font-size: 13px; }
+  .tut-dots { margin: 8px 0; }
+}
+.fab { white-space: nowrap; }
+@media (max-width: 400px) {
+  .top { padding-top: calc(34px + env(safe-area-inset-top)); }
+  .guide-btn { top: calc(6px + env(safe-area-inset-top)); }
+}

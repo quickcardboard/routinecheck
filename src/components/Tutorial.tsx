@@ -1,0 +1,283 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { SEVERITY_STYLE } from './ui';
+
+export const TUTORIAL_SEEN_KEY = 'routinecheck:tutorialSeen';
+
+interface Step {
+  kicker: string;
+  title: string;
+  visual: ReactNode;
+  body: ReactNode;
+  tip?: ReactNode;
+}
+
+const Badge = ({ k }: { k: keyof typeof SEVERITY_STYLE }) => (
+  <span className="tut-badge" style={{ background: SEVERITY_STYLE[k].color }}>
+    {SEVERITY_STYLE[k].icon} {SEVERITY_STYLE[k].label}
+  </span>
+);
+
+const STEPS: Step[] = [
+  {
+    kicker: 'Welcome, boss',
+    title: 'Your skincare is an investment. Let’s protect it. 💅',
+    visual: (
+      <div className="tut-trio">
+        <span>🚫<b>Clashes</b></span>
+        <span>⚠️<b>Pilling</b></span>
+        <span>🔀<b>Order</b></span>
+      </div>
+    ),
+    body: (
+      <p>
+        RoutineCheck reads the ingredients in your products and tells you three things: what <b>clashes</b>, what will <b>pill</b> under your makeup, and what <b>order</b> to put it all on. No guessing, no 12-step confusion.
+      </p>
+    ),
+    tip: <>Friendly guidance, not medical advice. Patch test new products and see a derm for skin concerns.</>,
+  },
+  {
+    kicker: 'Step 1 · Pick your shift',
+    title: 'Morning and night are two different jobs ☀️🌙',
+    visual: (
+      <div className="tut-toggle">
+        <span className="on">☀️ AM</span>
+        <span>🌙 PM</span>
+      </div>
+    ),
+    body: (
+      <p>
+        Use the toggle at the top to switch between your <b>AM</b> and <b>PM</b> routines. Mornings protect (hello, SPF). Nights repair (that’s retinol’s time to shine). Each one is checked on its own.
+      </p>
+    ),
+    tip: <>Retinol in the morning or SPF at night? We’ll call it out.</>,
+  },
+  {
+    kicker: 'Step 2 · Add your products',
+    title: 'Point, scan, done. 📸',
+    visual: (
+      <div className="tut-phone">
+        <div className="tut-frame">
+          <i /><i /><i /><i />
+          <div className="tut-scanline" />
+          <span className="tut-label">Ingredients · 전성분 · 全成分</span>
+        </div>
+      </div>
+    ),
+    body: (
+      <ul>
+        <li>Tap <b>＋ Add product</b> and point your camera at the <b>barcode</b>. It scans by itself.</li>
+        <li>Not found? Flip to the <b>ingredient list</b> and hold still.</li>
+        <li>K-beauty and J-beauty labels work too, <b>translated to English</b> for you. 🇰🇷🇯🇵</li>
+        <li>No luck? <b>🔎 Search</b>, or <b>📋 Paste</b> the list from the brand’s site.</li>
+      </ul>
+    ),
+    tip: <>Good light and a flat label make the fastest scan. Tap 🔦 for the flashlight.</>,
+  },
+  {
+    kicker: 'Step 3 · Double-check',
+    title: 'Give it a quick once-over ✅',
+    visual: (
+      <div className="tut-review">
+        <span className="tut-chip">niacinamide</span>
+        <span className="tut-chip">glycerin</span>
+        <span className="tut-chip">centella asiatica</span>
+        <span className="tut-chip">+12</span>
+        <span className="tut-add">Add to routine</span>
+      </div>
+    ),
+    body: (
+      <p>
+        You’ll see the ingredients we found. Choose the <b>step type</b> (cleanser, serum, SPF, foundation…), add the brand and name so you’ll recognize it, then tap <b>Add to routine</b>.
+      </p>
+    ),
+    tip: <>Scanned a product with no barcode match? We remember it, so next time the barcode adds it in a blink.</>,
+  },
+  {
+    kicker: 'Step 4 · Read the results',
+    title: 'Your score, decoded 💯',
+    visual: (
+      <div className="tut-score">
+        <div className="tut-ring"><span>72</span></div>
+        <div className="tut-legend">
+          <Badge k="danger" />
+          <Badge k="pilling_warning" />
+          <Badge k="caution" />
+          <Badge k="order_error" />
+        </div>
+      </div>
+    ),
+    body: (
+      <p>
+        Products stack in the order you apply them. A <b>solid green line</b> means they play nice. A <b>dashed colored line with a badge</b> means something’s off. Tap any badge for the why and the fix.
+      </p>
+    ),
+    tip: <>Fix 🚫 clashes first. 💛 Caution is a “keep an eye on it.”</>,
+  },
+  {
+    kicker: 'Step 5 · Fix it',
+    title: 'One tap. Perfect order. 🪄',
+    visual: (
+      <div className="tut-fix">
+        <span className="tut-magic">🪄 Auto-Fix Order</span>
+        <span className="tut-ctrl">▲</span>
+        <span className="tut-ctrl">▼</span>
+        <span className="tut-ctrl">✕</span>
+      </div>
+    ),
+    body: (
+      <ul>
+        <li><b>🪄 Auto-Fix Order</b> puts everything in the right sequence for you.</li>
+        <li>Prefer control? <b>▲ ▼</b> moves a product, <b>✕</b> removes it.</li>
+        <li>Two products clash? Tap the badge and we’ll suggest a swap, or tell you to split them between AM and PM.</li>
+      </ul>
+    ),
+    tip: <>The rule of thumb: thinnest to thickest, SPF last in skincare, then makeup on top.</>,
+  },
+  {
+    kicker: 'Step 6 · Not sure where to start?',
+    title: 'Let the quiz build it for you 🌸',
+    visual: (
+      <div className="tut-quiz">
+        <span>Oily</span><span className="on">Combination</span><span>Dry</span><span>Sensitive</span>
+      </div>
+    ),
+    body: (
+      <p>
+        Tap <b>Skin &amp; Hair Quiz</b> in the bottom bar. Answer a few quick questions and you’ll get a morning and night routine made for your skin type and goals. Load it into your routine with one tap.
+      </p>
+    ),
+    tip: <>Bonus: there’s a hair quiz too, for your wash-day lineup.</>,
+  },
+  {
+    kicker: 'Step 7 · Show it off',
+    title: 'Post your routine 📲',
+    visual: (
+      <div className="tut-story">
+        <b>RoutineCheck</b>
+        <span className="tut-story-score">92</span>
+        <span>My AM routine ✨</span>
+      </div>
+    ),
+    body: (
+      <p>
+        Tap <b>📲 Share card</b> to make a Story-ready card of your routine and score. Post it, save it, or send it to the group chat.
+      </p>
+    ),
+  },
+];
+
+/** Full-screen, swipeable how-to guide. Opens on first visit and from the header. */
+export function Tutorial({ onClose, onTryDemo }: { onClose: () => void; onTryDemo: () => void }) {
+  const [i, setI] = useState(0);
+  const total = STEPS.length + 1; // + the final "practice" screen
+  const last = i === STEPS.length;
+  const touchX = useRef<number | null>(null);
+
+  const go = (n: number) => setI(Math.max(0, Math.min(total - 1, n)));
+  const close = () => {
+    localStorage.setItem(TUTORIAL_SEEN_KEY, '1');
+    onClose();
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') go(i + 1);
+      if (e.key === 'ArrowLeft') go(i - 1);
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const s = STEPS[i];
+  return (
+    <div
+      className="tut"
+      role="dialog"
+      aria-modal="true"
+      aria-label="How to use RoutineCheck"
+      onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
+      onTouchEnd={(e) => {
+        if (touchX.current === null) return;
+        const dx = e.changedTouches[0].clientX - touchX.current;
+        if (Math.abs(dx) > 50) go(i + (dx < 0 ? 1 : -1));
+        touchX.current = null;
+      }}
+    >
+      <div className="tut-blob a" />
+      <div className="tut-blob b" />
+      <div className="tut-top">
+        <span className="tut-count">
+          {i + 1} / {total}
+        </span>
+        {!last && (
+          <button className="tut-skip" onClick={close}>
+            Skip
+          </button>
+        )}
+      </div>
+
+      <div className="tut-slide" key={i}>
+        {last ? (
+          <>
+            <div className="tut-visual">
+              <div className="tut-trio big"><span>💖</span></div>
+            </div>
+            <p className="tut-kicker">You’re ready</p>
+            <h2 className="tut-title">Practice run? Let’s go. 💖</h2>
+            <div className="tut-body">
+              <p>
+                Load a demo morning routine with a few classic mistakes baked in. Find the badges, read the fixes, then hit <b>🪄 Auto-Fix Order</b> and watch your score glow up.
+              </p>
+            </div>
+            <p className="tut-tip">Need this guide again? Tap <b>✨ Guide</b> at the top anytime.</p>
+          </>
+        ) : (
+          <>
+            <div className="tut-visual">{s.visual}</div>
+            <p className="tut-kicker">{s.kicker}</p>
+            <h2 className="tut-title">{s.title}</h2>
+            <div className="tut-body">{s.body}</div>
+            {s.tip && <p className="tut-tip">💡 {s.tip}</p>}
+          </>
+        )}
+      </div>
+
+      <div className="tut-dots" role="tablist" aria-label="Tutorial steps">
+        {Array.from({ length: total }, (_, n) => (
+          <button key={n} role="tab" aria-selected={n === i} aria-label={`Step ${n + 1}`} className={n === i ? 'on' : ''} onClick={() => go(n)} />
+        ))}
+      </div>
+
+      <div className="tut-nav">
+        {last ? (
+          <>
+            <button className="btn btn-ghost" onClick={close}>
+              Start my own
+            </button>
+            <button
+              className="btn btn-primary grow"
+              onClick={() => {
+                localStorage.setItem(TUTORIAL_SEEN_KEY, '1');
+                onTryDemo();
+              }}
+            >
+              Try the demo ✨
+            </button>
+          </>
+        ) : (
+          <>
+            {i > 0 && (
+              <button className="btn btn-ghost" onClick={() => go(i - 1)}>
+                ← Back
+              </button>
+            )}
+            <button className="btn btn-primary grow" onClick={() => go(i + 1)}>
+              {i === 0 ? 'Show me how →' : 'Next →'}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

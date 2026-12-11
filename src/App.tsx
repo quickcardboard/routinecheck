@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { QuizScreen } from './components/QuizScreen';
 import { RoutineScreen } from './components/RoutineScreen';
+import { Tutorial, TUTORIAL_SEEN_KEY } from './components/Tutorial';
+import { PRESETS } from './data/presets';
 import type { Slot } from './lib/engine/types';
 import { useRoutineStore } from './lib/store';
 
@@ -10,10 +12,22 @@ export function App() {
   const store = useRoutineStore();
   const [tab, setTab] = useState<Tab>('routine');
   const [slot, setSlot] = useState<Slot>('am');
+  const [guide, setGuide] = useState(() => !localStorage.getItem(TUTORIAL_SEEN_KEY));
+
+  const tryDemo = () => {
+    const demo = PRESETS.find((p) => p.id === 'wrong-order') ?? PRESETS[0];
+    store.setRoutine(demo.slot, demo.productIds);
+    setSlot(demo.slot);
+    setTab('routine');
+    setGuide(false);
+  };
 
   return (
     <div className="app">
       <header className="top">
+        <button className="guide-btn" onClick={() => setGuide(true)}>
+          ✨ Guide
+        </button>
         <h1 className="logo">
           Routine<em>Check</em>
         </h1>
@@ -33,6 +47,8 @@ export function App() {
           <span>🌸</span>Skin & Hair Quiz
         </button>
       </nav>
+
+      {guide && <Tutorial onClose={() => setGuide(false)} onTryDemo={tryDemo} />}
     </div>
   );
 }
