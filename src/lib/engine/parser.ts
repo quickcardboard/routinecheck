@@ -273,12 +273,22 @@ const STOP_MARKERS =
 
 /** Lines like "Avobenzone 3% ....... Sunscreen" in a US Drug Facts panel. */
 function extractDrugFactsActives(section: string, fuzzy: boolean): string[] {
+  // Every "name 3%" pair, whether one per line (US Drug Facts) or run
+  // together in a sentence (Canadian bilingual: "Active ingredients (w/w) /
+  // Ingrédients actifs (p/p) Homosalate 15%, Octocrylene 10%, …"). Names
+  // can't span brackets or slashes, so the bilingual header never sticks.
   const out: string[] = [];
-  for (const line of section.split(/\n/)) {
-    const m = line.match(/([a-z][a-z0-9 ,\-/()]*?)\s*\(?\s*\d+(?:[.,]\d+)?\s*%/i);
-    if (!m) continue;
-    const name = normalizeIngredient(m[1], fuzzy);
-    if (name.length >= 3) out.push(name);
+  for (const m of section.matchAll(/([\p{L}][\p{L}0-9 \-]*?)\s*\(?\s*\d+(?:[.,]\d+)?\s*%/gu)) {
+    const words = m[1].trim().split(/\s+/);
+    // Columns flattened into one line ("…3% Sunscreen Homosalate 10%"): keep
+    // the longest known tail, else the last few words.
+    let name = '';
+    for (let k = Math.min(5, words.length); k >= 1 && !name; k--) {
+      const n = normalizeIngredient(words.slice(-k).join(' '), fuzzy);
+      if (isKnownIngredient(n)) name = n;
+    }
+    name ||= normalizeIngredient(words.slice(-3).join(' '), fuzzy);
+    if (name.length >= 3 && !out.includes(name)) out.push(name);
   }
   return out;
 }
@@ -444,7 +454,8 @@ export function parseIngredientList(text: string, opts: { fuzzy?: boolean } = {}
   let body = t;
   let hasHeader = true;
 
-  const inactive = t.match(/\binactive\s+ingredients?\b\s*[:.\-]?/i);
+  // Tolerates OCR losing the I or the space: "nactiveingredients".
+  const inactive = t.match(/(?:\b[il1|]|(?<![a-z]))nactive\s*ingr[eé]?d?[il1|]?ents?\b\s*[:.\-]?/i);
   const jpOther = t.match(/その他の成分\s*[:]?/);
   const jpActive = t.search(/有効成分/);
   // Plain "成分:" / "성분:" too (NFKC has already turned "：" into ":").
@@ -462,9 +473,18 @@ export function parseIngredientList(text: string, opts: { fuzzy?: boolean } = {}
     // US Drug Facts: actives (with %) come before "Inactive ingredients".
     const head = t.slice(0, inactive.index);
     const activeStart = head.search(/\bactive\s+ingredients?\b/i);
-    const activeSection = activeStart >= 0 ? head.slice(activeStart).split(/\b(uses|warnings?)\b/i)[0] : '';
+    // No readable "Active ingredients" header: the "name 3%" pairs just
+    // before the inactive list are the actives anyway.
+    const activeSection = (activeStart >= 0 ? head.slice(activeStart) : head.split(/\n/).slice(-4).join('\n')).split(/\b(uses|warnings?)\b/i)[0];
     actives = extractDrugFactsActives(activeSection, fuzzy);
     body = t.slice(inactive.index + inactive[0].length);
+    // "Inactive ingredients: For list of inactive ingredients go to
+    // www.brand.ca/info" — the list isn't on this label at all.
+    if (
+      /^[^,]{0,60}?\b(for (a |the )?(full |complete )?list|see|visit|refer to)\b[^,]{0,120}?(www\.|\.com|\.ca|website|site|box|carton|package)/i.test(body) ||
+      /^[^,]{0,200}?(www\.|https?:)/i.test(body) // OCR mangled the wording, but a web address comes before any list
+    )
+      body = '';
   } else {
     // Tolerates OCR misreads: "NGREDIENTS", "INGREDlENTS", "lngredients".
     // Prefer a header followed by a colon: claims like "contains no animal

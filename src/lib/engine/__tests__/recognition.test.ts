@@ -52,3 +52,36 @@ describe('fragrance detection', () => {
     expect(hasFragrance(withIngs(['water', 'glycerin', 'benzyl alcohol']))).toBe(false);
   });
 });
+
+describe('Drug Facts actives', () => {
+  it('reads bilingual Canadian actives run together, and no inactive list when it points to a website', () => {
+    const t = `Active ingredients (w/w) / Ingrédients actifs (p/p) Homosalate 15%,
+Octocrylene 10%, Octisalate 5%, Avobenzone 3%.
+Inactive ingredients / Ingrédients inactifs For list of inactive ingredients
+complete warnings go to / Liste des ingrédients inactifs et mises en garde
+complètes au www.neutrogena.ca/info.
+Warnings For external use only`;
+    expect(parseIngredientList(t)).toEqual(['homosalate', 'octocrylene', 'octisalate', 'avobenzone']);
+  });
+
+  it('still reads US one-per-line actives with flattened purpose columns', () => {
+    const t = `Drug Facts
+Active ingredients Purpose
+Avobenzone 3% Sunscreen Homosalate 10% Sunscreen
+Octisalate 5% Sunscreen
+Uses helps prevent sunburn
+Inactive ingredients water, glycerin, dimethicone`;
+    expect(parseIngredientList(t)).toEqual(['avobenzone', 'homosalate', 'octisalate', 'water', 'glycerin', 'dimethicone']);
+  });
+
+  it('copes with OCR-mangled headers and a web address instead of the inactive list', () => {
+    const t = `et des lunettes de soleil.
+Aivei
+Octocrlene10%，Octisalate5%Avobenzone3%.
+nactiveingredients/Ingreients inactifsFo liof
+mmplete warningsgo to/Liste des ingredients inactis
+completes au www.neutrogena.calinfo.
+Warnings Forexternal use only`;
+    expect(parseIngredientList(t, { fuzzy: true })).toEqual(['octocrylene', 'octisalate', 'avobenzone']);
+  });
+});

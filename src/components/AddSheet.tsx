@@ -10,6 +10,7 @@ import {
   parseIngredientList,
 } from '../lib/engine/parser';
 import { hasCjk } from '../lib/engine/cjkInci';
+import { ORGANIC_UV_FILTERS } from '../lib/engine/ingredientsDictionary';
 import { ANTI_DANDRUFF, BUILDUP_SILICONES, DRYING_ALCOHOLS, isProtein, SULFATES } from '../lib/engine/hair';
 import { CameraIcon, ClipboardIcon, SearchIcon } from './icons';
 import { areaOfCategory, CATEGORY_LABEL, HAIR_CATEGORIES, MAKEUP_CATEGORIES, type Area, type Product, type ProductCategory } from '../lib/engine/types';
@@ -231,6 +232,9 @@ function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; 
   // Small bottles often have no list: they can still go in, checked for order and missing steps only.
   const noList = ings.length === 0;
   const canAdd = noList ? !!(brand.trim() || name.trim()) : ings.length >= 2;
+  // Drug Facts labels (US/Canada) sometimes print only the sunscreen actives
+  // and send you to a website for the rest.
+  const activesOnly = ings.length > 0 && ings.length <= 6 && ings.every((i) => ORGANIC_UV_FILTERS.has(i) || i === 'zinc oxide' || i === 'titanium dioxide');
 
   return (
     <div className="review">
@@ -286,6 +290,11 @@ function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; 
       {untranslated.length > 0 && (
         <p className="untranslated">
           Couldn’t translate {untranslated.length === 1 ? 'this name' : `${untranslated.length} names`}: <strong>{untranslated.join(', ')}</strong>. It may be a misread or a rare ingredient. Type the English name from the label, or it will be left out.
+        </p>
+      )}
+      {activesOnly && (
+        <p className="route-note">
+          Only the sunscreen filters are listed. Labels like this put the rest on the box or the brand’s website. Paste the full list below so the pilling and base checks can work, or add it as it is.
         </p>
       )}
       <label className="field">
