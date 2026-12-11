@@ -55,7 +55,7 @@ export function loadPaddle(): Promise<Engine> {
 
 export const paddleReady = () => ready;
 /** Timings of the last read, for benchmarking. */
-export const paddleStats = { detMs: 0, recMs: 0, boxes: 0, kept: 0 };
+export const paddleStats = { detMs: 0, recMs: 0, boxes: 0, kept: 0, direction: 0, lineH: 0 };
 export const prewarmPaddle = () => void loadPaddle().catch(() => {});
 
 type Crop = { x: number; y: number; w: number; h: number };
@@ -245,6 +245,22 @@ async function detectBanded(e: Engine, src: HTMLCanvasElement, long: number): Pr
   return out;
 }
 
+const BLANK_SURE = 0.8;
+const CHAR_MIN = 0.1;
+/** Kanji the model picks for a katakana look-alike: fixed when beside katakana. */
+const KANA_LOOKALIKE: Record<string, string> = {
+  口: 'ロ', 三: 'ミ', 儿: 'ル', 千: 'チ', 卜: 'ト', 夕: 'タ', 二: 'ニ', 工: 'エ', 力: 'カ', 八: 'ハ', 才: 'オ', 一: 'ー', 于: 'チ',
+};
+export function fixKanaLookalikes(t: string): string {
+  const kata = (c: string | undefined) => !!c && /[\u30a1-\u30fa\u30fc]/.test(c);
+  const a = [...t];
+  for (let i = 0; i < a.length; i++) {
+    const k = KANA_LOOKALIKE[a[i]];
+    if (k && (kata(a[i - 1]) || kata(a[i + 1]))) a[i] = k;
+  }
+  return a.join('');
+}
+
 /** Recognize one line: rotate it level, scale to 48 px high, greedy CTC decode. */
 async function recognize(e: Engine, src: HTMLCanvasElement, b: Box): Promise<{ text: string; conf: number }> {
   let { w, h, angle } = b;
@@ -276,12 +292,25 @@ async function recognize(e: Engine, src: HTMLCanvasElement, b: Box): Promise<{ t
   for (let s = 0; s < steps; s++) {
     let best = 0;
     let bestP = -Infinity;
+    let char = 0; // best non-blank class
+    let charP = -Infinity;
     for (let k = 0; k < classes; k++) {
       const v = data[s * classes + k];
       if (v > bestP) {
         bestP = v;
         best = k;
       }
+      if (k && v > charP) {
+        charP = v;
+        char = k;
+      }
+    }
+    // Katakana share their shape with kanji (ロ/口, ミ/三, ル/儿), so the
+    // model splits a character's probability between them and "blank" can
+    // win with barely half. Keep the character unless blank is sure.
+    if (best === 0 && bestP < BLANK_SURE && charP >= CHAR_MIN) {
+      best = char;
+      bestP = charP;
     }
     if (best !== 0 && best !== prev) {
       text += e.chars[best] ?? '';
@@ -290,7 +319,53 @@ async function recognize(e: Engine, src: HTMLCanvasElement, b: Box): Promise<{ t
     }
     prev = best;
   }
-  return { text, conf: confN ? confSum / confN : 0 };
+  return { text: fixKanaLookalikes(text), conf: confN ? confSum / confN : 0 };
+}
+
+/** The angle a+kπ closest to `base`: a line's reading direction, given the page's. */
+function towards(a: number, base: number): number {
+  while (a - base > Math.PI / 2) a -= Math.PI;
+  while (a - base <= -Math.PI / 2) a += Math.PI;
+  return a;
+}
+
+/**
+ * Which way the text runs: 0 (normal), π (upside down), or ±π/2 (a list
+ * printed along a tall bottle, photographed upright). A line's angle alone
+ * can't tell a line from the same line turned 180°, so read the longest few
+ * lines both ways and keep the more confident direction.
+ */
+async function readingDirection(e: Engine, src: HTMLCanvasElement, boxes: Box[]): Promise<number> {
+  if (!boxes.length) return 0;
+  let vert = 0;
+  let total = 0;
+  for (const b of boxes) {
+    const a = b.w * b.h;
+    total += a;
+    if (Math.abs(Math.sin(b.angle)) > Math.SQRT1_2) vert += a;
+  }
+  const sideways = vert > total * 0.5;
+  const sample = [...boxes]
+    .filter((b) => (Math.abs(Math.sin(b.angle)) > Math.SQRT1_2) === sideways && b.w > 2 * b.h)
+    .sort((a, z) => z.w - a.w)
+    .slice(0, 4);
+  const first = sideways ? Math.PI / 2 : 0;
+  if (!sample.length) return first;
+  const score = async (base: number) => {
+    let sc = 0;
+    let conf = 0;
+    for (const b of sample) {
+      const r = await recognize(e, src, { ...b, angle: towards(b.angle, base) });
+      sc += r.conf * Math.min(r.text.length, 40);
+      conf += r.conf / sample.length;
+    }
+    return { sc, conf };
+  };
+  const a = await score(first);
+  // Upright pages are the norm: only test upside down when the reading is shaky.
+  if (!sideways && a.conf > 0.85) return 0;
+  const b = await score(first - Math.PI);
+  return b.sc > a.sc ? first - Math.PI : first;
 }
 
 /**
@@ -315,17 +390,28 @@ export async function paddleRead(source: Source, crop?: Crop, isCancelled?: () =
   const lines: { cy: number; h: number; parts: { x: number; text: string }[] }[] = [];
   const read: { b: Box; text: string }[] = [];
   const t1 = performance.now();
+  const base = await readingDirection(e, src, boxes);
+  paddleStats.direction = Math.round((base * 180) / Math.PI);
+  for (const b of boxes) b.angle = towards(b.angle, base);
   for (const b of boxes) {
     if (isCancelled?.()) break;
     const { text, conf } = await recognize(e, src, b);
     if (text.trim() && conf > 0.5) read.push({ b, text });
   }
-  Object.assign(paddleStats, { detMs: t1 - t0, recMs: performance.now() - t1, boxes: boxes.length, kept: read.length });
-  read.sort((a, z) => a.b.cy - z.b.cy);
-  for (const { b, text } of read) {
-    const line = lines.find((l) => Math.abs(l.cy - b.cy) < Math.min(l.h, b.h) * 0.5);
-    if (line) line.parts.push({ x: b.cx, text });
-    else lines.push({ cy: b.cy, h: b.h, parts: [{ x: b.cx, text }] });
+  // Median text-line height in the photo's own pixels (tiny text can't be read well).
+  const hs = read.map((r) => r.b.h).sort((a, z) => a - z);
+  const photoScale = src.width / (source.width * (crop?.w ?? 1));
+  const lineH = hs.length ? hs[hs.length >> 1] / photoScale : 0;
+  Object.assign(paddleStats, { detMs: t1 - t0, recMs: performance.now() - t1, boxes: boxes.length, kept: read.length, lineH });
+  // Order lines in the text's own frame, so sideways labels read top to bottom.
+  const cos = Math.cos(base);
+  const sin = Math.sin(base);
+  const frame = read.map(({ b, text }) => ({ u: b.cx * cos + b.cy * sin, v: -b.cx * sin + b.cy * cos, h: b.h, text }));
+  frame.sort((a, z) => a.v - z.v);
+  for (const { u, v, h, text } of frame) {
+    const line = lines.find((l) => Math.abs(l.cy - v) < Math.min(l.h, h) * 0.5);
+    if (line) line.parts.push({ x: u, text });
+    else lines.push({ cy: v, h, parts: [{ x: u, text }] });
   }
   return lines
     .sort((a, z) => a.cy - z.cy)

@@ -227,6 +227,31 @@ const JA: Record<string, string> = {
   'シトラール': 'citral', 'オイゲノール': 'eugenol', 'クマリン': 'coumarin', 'ヘキシルシンナマル': 'hexyl cinnamal',
   // more emulsifiers, film formers and texture agents (e.g. Japanese sunscreens)
   'パルミチン酸デキストリン': 'dextrin palmitate', 'キシリトール': 'xylitol', 'ベヘン酸グリセリル': 'glyceryl behenate', 'ステアロイルグルタミン酸': 'stearoyl glutamic acid', 'ジステアリン酸ソルビタン': 'sorbitan distearate', 'ポリシリコーン-9': 'polysilicone-9', 'peg-12': 'peg-12', 'bht': 'bht', 'トリエチルヘキサノイン': 'triethylhexanoin', 'セバシン酸ジイソプロピル': 'diisopropyl sebacate', 'イソステアリン酸': 'isostearic acid', '水酸化al': 'aluminum hydroxide', 'ハイドロゲンジメチコン': 'hydrogen dimethicone', 'トリエトキシカプリリルシラン': 'triethoxycaprylylsilane', 'セスキイソステアリン酸ソルビタン': 'sorbitan sesquiisostearate', 'ステアロイルグルタミン酸na': 'sodium stearoyl glutamate', 'dtpa-5na': 'pentasodium pentetate',
+  // added from real-label testing (Kao, Shiseido, Rohto, Kosé lists)
+  'イソノナン酸イソトリデシル': 'isotridecyl isononanoate',
+  'ジカプリン酸ネオペンチルグリコール': 'neopentyl glycol dicaprate',
+  'ジエチルヘキサン酸ネオペンチルグリコール': 'neopentyl glycol diethylhexanoate',
+  'ステアロイルメチルタウリンna': 'sodium methyl stearoyl taurate',
+  'トリポリヒドロキシステアリン酸ジペンタエリスリチル': 'dipentaerythrityl tri-polyhydroxystearate',
+  'ジイソステアリン酸ポリグリセリル-2': 'polyglyceryl-2 diisostearate',
+  '(アクリル酸na/アクリロイルジメチルタウリンna)コポリマー': 'sodium acrylate/sodium acryloyldimethyl taurate copolymer',
+  'ポリヒドロキシステアリン酸': 'polyhydroxystearic acid',
+  'フェニルベンズイミダゾールスルホン酸': 'phenylbenzimidazole sulfonic acid',
+  'peg-9ポリジメチルシロキシエチルジメチコン': 'peg-9 polydimethylsiloxyethyl dimethicone',
+  'ジステアルジモニウムヘクトライト': 'disteardimonium hectorite',
+  'イソステアリン酸ポリグリセリル-2': 'polyglyceryl-2 isostearate',
+  'トリイソステアリン酸ポリグリセリル-2': 'polyglyceryl-2 triisostearate',
+  'ステアリン酸peg-5グリセリル': 'peg-5 glyceryl stearate',
+  'イソステアリン酸ソルビタン': 'sorbitan isostearate',
+  'セスキオレイン酸ソルビタン': 'sorbitan sesquioleate',
+  'ジプロピレングリコール': 'dipropylene glycol',
+  '加水分解コラーゲン': 'hydrolyzed collagen',
+  '含水シリカ': 'hydrated silica',
+  'ステアリン酸al': 'aluminum stearate',
+  'エチドロン酸': 'etidronic acid',
+  'エデト酸2na': 'disodium edta',
+  'アクリレーツコポリマー': 'acrylates copolymer',
+  'ブチルパラベン': 'butylparaben',
 };
 
 const CJK_RE = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}]/u;

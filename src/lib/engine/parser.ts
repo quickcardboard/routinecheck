@@ -47,7 +47,11 @@ const KNOWN_NAMES = [...KNOWN_SET];
 
 /** True if a normalized name is a recognized INCI name (dictionary hit). */
 export const isKnownIngredient = (name: string) =>
-  KNOWN_SET.has(name) || name in ALIASES || isSilicone(name) || isSiliconePowder(name) || isFilmFormer(name);
+  KNOWN_SET.has(name) ||
+  name in ALIASES ||
+  // Name patterns ("…acrylates…", "…siloxane") only for names that look like
+  // one: not a 60-letter run of glued OCR text.
+  (!/[a-z0-9]{26,}/.test(name) && name.split(' ').length <= 7 && (isSilicone(name) || isSiliconePowder(name) || isFilmFormer(name)));
 
 const CJK_CHAR = '\\p{Script=Hangul}\\p{Script=Han}\\p{Script=Katakana}\\p{Script=Hiragana}ー';
 const CJK_GAP = new RegExp(`(?<=[${CJK_CHAR}])[ \\t]+(?=[${CJK_CHAR}])`, 'gu');
@@ -238,7 +242,7 @@ function lookupCjk(raw: string, fuzzy: boolean): string {
   if (hit) return hit;
   if (fuzzy && key.length >= 4) {
     // Dense scripts: one wrong character in a 4-char name is already a lot.
-    const maxDist = key.length >= 12 ? 3 : key.length >= 7 ? 2 : 1;
+    const maxDist = key.length >= 15 ? 3 : key.length >= 8 ? 2 : 1;
     let best: string | undefined;
     let bestDist = maxDist + 1;
     for (const k of CJK_KEYS) {
@@ -302,7 +306,7 @@ function approxSegmentCjk(raw: string): string[] | null {
     }
     for (const [k, original] of APPROX_KEYS) {
       if (k[0] !== s[i] && k[1] !== s[i] && k[0] !== s[i + 1]) continue;
-      const maxD = k.length < 5 ? 1 : Math.floor(k.length * 0.34);
+      const maxD = k.length < 6 ? (k.length < 4 ? 0 : 1) : Math.floor(k.length * 0.2);
       for (let m = Math.max(2, k.length - maxD); m <= Math.min(n - i, k.length + 1); m++) {
         const d = levenshtein(s.slice(i, i + m), k, maxD);
         if (d > maxD) continue;
@@ -360,6 +364,8 @@ function cleanSegment(seg: string): string {
     .join(' ');
 }
 
+const WARNING_WORDS =
+  /\b(contact|avoid|eyes?|rinse|keep out|children|external|discontinue|irritation|rincer|yeux|enfants|éviter|eviter|usage|augen|kindern|vermeiden|ojos|evitar|niños|occhi|evitare|bambini|dermatologically|tested|testé|apply|applicare|appliquer|directions|warning|attention|avertissement|caution|precautions?|made in|fabriqué|hergestellt)\b/;
 const PACKAGE_WORDS = /\b(usa|u\.s\.a|korea|france|japan|china|canada|inc|ltd|llc|co|corp|seoul|tel|ml|fl\.? ?oz|oz|ingredients?)\b/;
 
 /** Known Latin names with spaces/punctuation removed: "sodiumhyaluronate" → "sodium hyaluronate". */
@@ -572,6 +578,41 @@ export function parseIngredientList(text: string, opts: { fuzzy?: boolean } = {}
   return best;
 }
 
+const NEGATION = /^(sans|no|non|without|ohne|senza|sin|sem|zero|0%|free|frei|libre|nicht|kein|keine|bez|utan|uden|zonder)$/;
+const NEGATION_WORDS = ['sans', 'without', 'ohne', 'senza', 'zonder', 'keine'];
+/** "sans", also as OCR misreads it ("sahs", "sars"). */
+const isNegation = (w: string) => NEGATION.test(w) || (w.length >= 4 && NEGATION_WORDS.some((n) => levenshtein(w, n, 1) <= 1));
+
+/**
+ * Pull known ingredient names out of a run of words with the commas lost:
+ * "haianune ohalorohydrate capryluicfcaprc trigeyte alcohol parfum". Longest
+ * names first; short single words only when spelled exactly, and never after
+ * "sans", "no", "free"… ("sans parfum", "alcohol free").
+ */
+function rescueKnown(text: string): string[] {
+  const words = text.toLowerCase().split(' ');
+  const used = new Array(words.length).fill(false);
+  const hits: { at: number; name: string }[] = [];
+  for (let n = Math.min(5, words.length); n >= 1; n--) {
+    for (let i = 0; i + n <= words.length; i++) {
+      if (used.slice(i, i + n).some(Boolean)) continue;
+      const phrase = words.slice(i, i + n).join(' ').replace(/^[^a-z0-9(]+|[^a-z0-9)]+$/g, '');
+      if (phrase.length < 5) continue;
+      const exact = normalizeIngredient(phrase, false);
+      let name = isKnownIngredient(exact) ? exact : '';
+      if (!name && phrase.length >= 10) {
+        const f = normalizeIngredient(phrase, true);
+        if (isKnownIngredient(f)) name = f;
+      }
+      if (!name) continue;
+      if (isNegation(words[i - 1] ?? '') || /^-?free\b|^frei\b/.test(words[i + n] ?? '') || /-free$/.test(words[i + n - 1])) continue;
+      for (let k = i; k < i + n; k++) used[k] = true;
+      hits.push({ at: i, name });
+    }
+  }
+  return hits.sort((a, z) => a.at - z.at).map((h) => h.name);
+}
+
 function listFromBody(body: string, actives: string[], fuzzy: boolean): string[] {
   body = expandGlued(body);
   let segments = splitTopLevel(body).flatMap((seg) => repairMissingCommas(seg, fuzzy));
@@ -591,11 +632,23 @@ function listFromBody(body: string, actives: string[], fuzzy: boolean): string[]
   }
   for (const piece of segments) {
     const cleaned = cleanSegment(piece);
-    if (!cleaned || isOverlong(cleaned)) continue;
-    const name = normalizeIngredient(cleaned, fuzzy);
+    if (!cleaned) continue;
+    const whole = isOverlong(cleaned) ? '' : normalizeIngredient(cleaned, fuzzy);
+    // A run where OCR lost the commas: keep the known names inside it.
+    if (fuzzy && !hasCjk(cleaned) && (!whole || (!isKnownIngredient(whole) && cleaned.split(' ').length >= 3))) {
+      const found = rescueKnown(cleaned);
+      if (found.length) {
+        for (const n of found) if (!seen.has(n)) (seen.add(n), out.push(n));
+        continue;
+      }
+    }
+    if (!whole) continue;
+    const name = whole;
     if (!name || seen.has(name) || !(/[a-z]{2}/.test(name) || (hasCjk(name) && name.length >= 2))) continue;
     // Package text that slipped past the stop markers ("m usa", "co. ltd").
     if (!isKnownIngredient(name) && PACKAGE_WORDS.test(name)) continue;
+    // Warnings and directions that ran on after the list.
+    if (!isKnownIngredient(name) && name.includes(' ') && WARNING_WORDS.test(name)) continue;
     // Barcodes and batch numbers read below the list.
     if (!isKnownIngredient(name) && /\d{8,}/.test(name.replace(/\s/g, ''))) continue;
     seen.add(name);

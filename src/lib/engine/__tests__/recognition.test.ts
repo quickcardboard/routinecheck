@@ -112,3 +112,18 @@ C.I. 42090 (Blue No. 1)`;
     expect(l.some((x) => x.startsWith('wheat'))).toBe(false);
   });
 });
+
+describe('Runs with lost commas', () => {
+  it('keeps the known names inside a garbled run', () => {
+    const l = parseIngredientList('Ingredients: Water, haianune ohalorohydrate caprylic/capric triglyceride aloonol parfum kaolin, Glycerin', { fuzzy: true });
+    expect(l).toContain('caprylic/capric triglyceride');
+    expect(l).toContain('kaolin');
+    expect(l).toContain('glycerin');
+  });
+  it('does not take free-from claims as ingredients', () => {
+    const l = parseIngredientList('Ingredients: Water, Glycerin, Dimethicone. sans parfum non comedogene alcohol-free paraben free formula', { fuzzy: true });
+    expect(l).not.toContain('fragrance');
+    expect(l).not.toContain('parfum');
+    expect(l).not.toContain('alcohol');
+  });
+});
