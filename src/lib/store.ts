@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CATALOG } from '../data/catalog';
-import { stepLabel } from '../data/realProducts';
+import { realById, stepLabel } from '../data/realProducts';
 
 const stepLabelOf = (p: Product) => (stepLabel(p.id) ?? p.name).toLowerCase();
 import { areaOfCategory, areaOfSlot, CATEGORY_ORDER, isHair, type Product, type Slot } from './engine/types';
@@ -45,7 +45,15 @@ interface State {
   /** Set once hair products saved before the Hair tab existed were moved there. */
   hairMoved?: boolean;
   demo?: DemoState;
+  /** Options the user chose for a quiz step (step → product), in the quiz or in a routine. */
+  picks?: Record<string, string>;
 }
+
+/** Remember a chosen option for its quiz step. */
+const withPick = (s: State, productId: string): State => {
+  const step = realById(productId)?.replaces;
+  return step ? { ...s, picks: { ...s.picks, [step]: productId } } : s;
+};
 
 /**
  * Where a product goes when added: hair products to the hair routine (dry
@@ -86,8 +94,15 @@ function moveHairProducts(s: State): State {
 const STORAGE_KEY = 'routinecheck:v1';
 let n = 0;
 const newKey = () => `e${Date.now().toString(36)}${(n++).toString(36)}`;
-const entries = (ids: string[], suggested = false): RoutineEntry[] =>
-  ids.map((productId) => (suggested ? { key: newKey(), productId, suggested: true, fromQuiz: true } : { key: newKey(), productId }));
+/** From the quiz, a step stays a suggestion unless the user already chose its product. */
+const entries = (ids: string[], suggested = false, picked: (id: string) => boolean = () => false): RoutineEntry[] =>
+  ids.map((productId) =>
+    !suggested
+      ? { key: newKey(), productId }
+      : picked(productId)
+        ? { key: newKey(), productId, fromQuiz: true }
+        : { key: newKey(), productId, suggested: true, fromQuiz: true },
+  );
 
 const isConcealer = (p?: Product) => p?.category === 'foundation_concealer' && /conceal/i.test(`${p.name}`);
 /** The kind of product, for matching steps: concealer and foundation share a category but not a step. */
@@ -195,10 +210,19 @@ export function useRoutineStore() {
     },
     /** Replace the user's own routine (the quiz does this after asking). */
     setRoutine: (slot: Slot, ids: string[], suggested = false) =>
-      setState((s) => ({ ...s, demo: undefined, [slot]: entries(ids, suggested) })),
-    /** Pick one of a step's options: it becomes the user's product for that step. */
-    choose: (slot: Slot, key: string, productId: string) =>
-      update(slot, (l) => l.map((e) => (e.key === key ? { key: e.key, productId, fromQuiz: true } : e))),
+      setState((s) => {
+        const chosen = new Set(Object.values(s.picks ?? {}));
+        return { ...s, demo: undefined, [slot]: entries(ids, suggested, (id) => chosen.has(id)) };
+      }),
+    /** Options the user chose for quiz steps (step → product). */
+    picks: state.picks ?? {},
+    /** Choose an option on the quiz results: used whenever the quiz routine is loaded. */
+    pick: (productId: string) => setState((s) => withPick(s, productId)),
+    /** Pick one of a step's options: it becomes the user's product for that step, and the quiz remembers it. */
+    choose: (slot: Slot, key: string, productId: string) => {
+      update(slot, (l) => l.map((e) => (e.key === key ? { key: e.key, productId, fromQuiz: true } : e)));
+      if (!state.demo || state.demo.slot !== slot) setState((s) => withPick(s, productId));
+    },
     remove: (slot: Slot, key: string) => update(slot, (l) => l.filter((e) => e.key !== key)),
     move: (slot: Slot, key: string, dir: -1 | 1) =>
       update(slot, (l) => {

@@ -11,7 +11,7 @@ import {
   type RecommendedStep,
 } from '../lib/recommend/skinQuiz';
 import type { RoutineStore } from '../lib/store';
-import type { RealProduct } from '../data/realProducts';
+import { realById, type RealProduct } from '../data/realProducts';
 import type { AnalysisContext } from '../lib/engine/conflictEngine';
 import { hairRanker, lineFor, personalizeRoutine, skinRanker, stepOptions, type Ranker, type StepOptions } from '../lib/recommend/options';
 import { OptionList } from './OptionList';
@@ -89,6 +89,9 @@ function Stepper({
   );
 }
 
+/** The step's product, when it's one the user chose. */
+const pickedIn = (picks: Record<string, string>, id: string) => (Object.values(picks).includes(id) ? id : undefined);
+
 /** Options for a quiz step, checked against the rest of that routine. */
 function optionsIn(ids: string[], productId: string, slot: Slot, ctx: AnalysisContext, ranker: Ranker): StepOptions {
   const i = ids.indexOf(productId);
@@ -97,16 +100,46 @@ function optionsIn(ids: string[], productId: string, slot: Slot, ctx: AnalysisCo
   return stepOptions(ids.map((id) => catalogById(id)!), i, slot, ctx, ranker);
 }
 
-/** The step's options, folded away until asked for. */
-function StepOptionsToggle({ options, ranker }: { options: StepOptions; ranker: Ranker }) {
+/**
+ * The step's options, folded away until asked for. "Use" picks one: it shows
+ * as your pick here and goes into your routine when you load it.
+ */
+function StepOptionsToggle({
+  options,
+  ranker,
+  picked,
+  onUse,
+}: {
+  options: StepOptions;
+  ranker: Ranker;
+  /** The option the user chose for this step, if they did. */
+  picked?: string;
+  onUse: (p: RealProduct) => void;
+}) {
   const [open, setOpen] = useState(false);
   if (!options.fit.length) return null;
+  const mine = picked ? realById(picked) : undefined;
   return (
     <div className="rec-options">
+      {mine && (
+        <p className="rec-pick">
+          Your pick: <strong>{mine.brand}</strong> {mine.name}
+        </p>
+      )}
       <button className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? 'Hide options' : `Show ${options.fit.length} product option${options.fit.length > 1 ? 's' : ''}`}
+        {open ? 'Hide options' : mine ? 'Change' : `Show ${options.fit.length} product option${options.fit.length > 1 ? 's' : ''}`}
       </button>
-      {open && <OptionList options={options} whyFor={(p: RealProduct) => lineFor(ranker, p)} />}
+      {open && (
+        <OptionList
+          options={options}
+          currentId={picked}
+          whyFor={(p: RealProduct) => lineFor(ranker, p)}
+          onUse={(p) => {
+            onUse(p);
+            setOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -118,6 +151,8 @@ function StepList({
   ctx,
   ranker,
   chosen,
+  picks,
+  onUse,
 }: {
   steps: RecommendedStep[];
   ids: string[];
@@ -126,10 +161,13 @@ function StepList({
   ranker: Ranker;
   /** Our default pick → the option chosen for this person. */
   chosen: Map<string, string>;
+  picks: Record<string, string>;
+  onUse: (p: RealProduct) => void;
 }) {
   return (
     <ol className="rec-list">
       {steps.map((s, n) => {
+        const id = chosen.get(s.productId) ?? s.productId;
         return (
           <li key={n} className="rec">
             <div className="rec-n">{n + 1}</div>
@@ -138,7 +176,7 @@ function StepList({
               <p className="rec-look">{s.lookFor}</p>
               {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
               {s.frequency && <p className="rec-freq">{s.frequency}</p>}
-              <StepOptionsToggle options={optionsIn(ids, chosen.get(s.productId) ?? s.productId, slot, ctx, ranker)} ranker={ranker} />
+              <StepOptionsToggle options={optionsIn(ids, id, slot, ctx, ranker)} ranker={ranker} picked={pickedIn(picks, id)} onUse={onUse} />
             </div>
           </li>
         );
@@ -174,12 +212,12 @@ export function QuizScreen({
   const skinIds = (() => {
     if (!skinRec || !sRanker) return null;
     const r = recommendationToRoutine(skinRec);
-    const am = personalizeRoutine(r.am, 'am', { skin: skin! }, sRanker, catalogById, chosen);
-    const pm = personalizeRoutine(r.pm, 'pm', { skin: skin!, am: am.map((id) => catalogById(id)!) }, sRanker, catalogById, chosen);
+    const am = personalizeRoutine(r.am, 'am', { skin: skin! }, sRanker, catalogById, chosen, store.picks);
+    const pm = personalizeRoutine(r.pm, 'pm', { skin: skin!, am: am.map((id) => catalogById(id)!) }, sRanker, catalogById, chosen, store.picks);
     return { am, pm };
   })();
   const hairIds = hairRec && hRanker
-    ? personalizeRoutine(hairRecommendationToRoutine(hairRec, (id) => catalogById(id)?.defaultStepOrder ?? 0), 'wash', { profile: hair! }, hRanker, catalogById, chosen)
+    ? personalizeRoutine(hairRecommendationToRoutine(hairRec, (id) => catalogById(id)?.defaultStepOrder ?? 0), 'wash', { profile: hair! }, hRanker, catalogById, chosen, store.picks)
     : [];
 
   return (
@@ -214,9 +252,9 @@ export function QuizScreen({
             }}
           />
           <h2 className="slot-h"><SunIcon /> Morning</h2>
-          <StepList steps={skinRec.am} ids={skinIds!.am} slot="am" ctx={{ skin: skin! }} ranker={sRanker!} chosen={chosen} />
+          <StepList steps={skinRec.am} ids={skinIds!.am} slot="am" ctx={{ skin: skin! }} ranker={sRanker!} chosen={chosen} picks={store.picks} onUse={(p) => store.pick(p.id)} />
           <h2 className="slot-h"><MoonIcon /> Night</h2>
-          <StepList steps={skinRec.pm} ids={skinIds!.pm} slot="pm" ctx={{ skin: skin!, am: skinIds!.am.map((id) => catalogById(id)!) }} ranker={sRanker!} chosen={chosen} />
+          <StepList steps={skinRec.pm} ids={skinIds!.pm} slot="pm" ctx={{ skin: skin!, am: skinIds!.am.map((id) => catalogById(id)!) }} ranker={sRanker!} chosen={chosen} picks={store.picks} onUse={(p) => store.pick(p.id)} />
           {skinRec.notes.length > 0 && (
             <ul className="notes">
               {skinRec.notes.map((n) => <li key={n}>{n}</li>)}
@@ -258,7 +296,12 @@ export function QuizScreen({
                   <p className="rec-look">{s.lookFor}</p>
                   {s.avoid && <p className="rec-avoid">Avoid: {s.avoid}</p>}
                   <p className="rec-freq">{s.frequency}{!s.everyWash && ' · not in your everyday list'}</p>
-                  <StepOptionsToggle options={optionsIn(hairIds, chosen.get(s.productId) ?? s.productId, 'wash', { profile: hair! }, hRanker!)} ranker={hRanker!} />
+                  <StepOptionsToggle
+                    options={optionsIn(hairIds, chosen.get(s.productId) ?? s.productId, 'wash', { profile: hair! }, hRanker!)}
+                    ranker={hRanker!}
+                    picked={pickedIn(store.picks, chosen.get(s.productId) ?? s.productId)}
+                    onUse={(p) => store.pick(p.id)}
+                  />
                 </div>
               </li>
             ))}

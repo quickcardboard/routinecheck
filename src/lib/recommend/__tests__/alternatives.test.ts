@@ -163,3 +163,27 @@ describe('other options for each recommended step', () => {
     }
   });
 });
+
+describe('options the user chose', () => {
+  const skin: SkinAnswers = { skinType: 'dry', concerns: [], experience: 'beginner', sensitive: false, pregnant: false, makeup: ['base', 'concealer', 'powder'], budget: 'mid', wearsMakeup: true, minimal: false };
+  const am = recommendationToRoutine(recommendSkinRoutine(skin)).am;
+  const ranker = skinRanker(skin);
+  const auto = personalizeRoutine(am, 'am', { skin }, ranker, catalogById);
+
+  it('are used wherever they still fit the routine', () => {
+    let tried = 0;
+    auto.forEach((id, i) => {
+      const fit = stepOptions(auto.map((x) => catalogById(x)!), i, 'am', { skin }, ranker).fit;
+      const other = fit.find((o) => o.id !== id);
+      if (!other) return;
+      tried++;
+      const ids = personalizeRoutine(am, 'am', { skin }, ranker, catalogById, new Map(), { [other.replaces]: other.id });
+      expect(ids[i]).toBe(other.id);
+    });
+    expect(tried).toBeGreaterThan(2);
+  });
+
+  it('are ignored for a step they don’t belong to or that is gone', () => {
+    expect(personalizeRoutine(am, 'am', { skin }, ranker, catalogById, new Map(), { 'no-such-step': 'r-nothing' })).toEqual(auto);
+  });
+});

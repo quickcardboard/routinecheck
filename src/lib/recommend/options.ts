@@ -1,4 +1,4 @@
-import { optionsFor, type RealProduct } from '../../data/realProducts';
+import { optionsFor, realById, type RealProduct } from '../../data/realProducts';
 import { analyzeRoutine, type AnalysisContext } from '../engine/conflictEngine';
 import type { HairProfile } from '../engine/hair';
 import type { Product, Slot } from '../engine/types';
@@ -60,6 +60,8 @@ export function stepOptions(routine: Product[], index: number, slot: Slot, ctx: 
  * our default pick, one step at a time, each checked against the steps
  * already chosen, so the result stays as clean as the original.
  * `chosen` carries choices between routines: the same cleanser morning and night.
+ * `picks` are the options the user chose themselves (step → product): they win
+ * whenever they still fit the routine.
  */
 export function personalizeRoutine(
   ids: string[],
@@ -68,13 +70,16 @@ export function personalizeRoutine(
   ranker: Ranker,
   catalog: (id: string) => Product | undefined,
   chosen = new Map<string, string>(),
+  picks: Record<string, string> = {},
 ): string[] {
   const routine = ids.map((id) => catalog(id)!);
   routine.forEach((p, i) => {
     const { fit } = stepOptions(routine, i, slot, ctx, ranker);
     if (!fit.length) return;
     const again = chosen.get(p.id);
-    const best = fit.find((o) => o.id === again) ?? fit[0];
+    const step = realById(p.id)?.replaces;
+    const mine = step ? picks[step] : undefined;
+    const best = fit.find((o) => o.id === mine) ?? fit.find((o) => o.id === again) ?? fit[0];
     chosen.set(p.id, best.id);
     routine[i] = best;
   });
