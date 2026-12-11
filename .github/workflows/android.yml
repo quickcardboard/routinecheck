@@ -29,9 +29,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx cap sync android
-      # Vite also emits a copy of the ONNX engine that is never loaded (the
-      # reader loads the one in ort/): keep 12 MB out of the APK.
-      - run: rm -f android/app/src/main/assets/public/assets/ort-wasm-*.wasm
+      # The app reads labels with the phone's own reader, so the website's
+      # in-browser readers (about 60 MB) stay out of the APK.
+      - run: rm -rf android/app/src/main/assets/public/{paddle,ort,ocr} android/app/src/main/assets/public/assets/ort-wasm-*.wasm
       - name: Build the APK
         working-directory: android
         env:

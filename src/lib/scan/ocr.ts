@@ -355,24 +355,20 @@ type AnalyzeOptions = {
 
 export async function analyzePhoto(source: CanvasImageSource & { width: number; height: number }, opts: AnalyzeOptions): Promise<PhotoResult> {
   if (!hasNativeReader()) return analyzePhotoWeb(source, opts);
-  // Android app: the phone's own reader first. It is usually enough; a short
-  // read falls back to the in-browser readers and the two are merged.
-  let native: PhotoResult | undefined;
+  // Android app: the phone's own reader. The in-browser readers aren't in the
+  // app (they would triple its size); a weak read is retaken instead.
+  let best: PhotoResult = { list: [], lang: opts.langs[0] };
   try {
     for (const r of await nativeRead(source, opts.crop, opts.langs)) {
       const list = opts.parse(r.text, r.lang);
       const lang: OcrLang = r.lang === 'eng' ? 'eng' : scriptLang(r.text) === r.lang ? r.lang : 'eng';
-      if (!native || scoreIngredientList(list).known > scoreIngredientList(native.list).known) native = { list, lang, text: r.text };
+      if (!best.text || scoreIngredientList(list).known > scoreIngredientList(best.list).known) best = { list, lang, text: r.text };
     }
-  } catch {
-    // Reader unavailable: the in-browser readers below still work.
+  } catch (err) {
+    best.note = `Phone reader unavailable: ${err instanceof Error ? err.message : String(err)}`.slice(0, 160);
   }
-  if (native) opts.onProgress?.(native.list, 1, 2);
-  if (opts.isCancelled?.() || (native && scoreIngredientList(native.list).good)) return native ?? { list: [], lang: opts.langs[0] };
-  const web = await analyzePhotoWeb(source, opts);
-  if (!native?.list.length) return web;
-  const [a, b] = [native, web].sort((x, y) => scoreIngredientList(y.list).known - scoreIngredientList(x.list).known);
-  return { ...a, list: mergeIngredientLists(a.list, b.list), text: native.text };
+  opts.onProgress?.(best.list, 1, 1);
+  return best;
 }
 
 async function analyzePhotoWeb(source: CanvasImageSource & { width: number; height: number }, opts: AnalyzeOptions): Promise<PhotoResult> {
