@@ -576,3 +576,6 @@ label.btn { cursor: pointer; }
 .tut-lines i { display: block; height: 10px; width: 80%; border-radius: 6px; background: #ecdce2; }
 .tut-lines i + i { height: 8px; width: 50%; background: #f3e8ec; }
 .tut-ctrls { display: flex; flex-direction: column; align-items: center; gap: 6px; color: #c9aab6; }
+
+.find-online { margin: 4px 0 8px; }
+.find-online .btn { display: block; text-align: center; text-decoration: none; margin-bottom: 6px; }

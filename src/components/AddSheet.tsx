@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { REAL_PRODUCTS } from '../data/realProducts';
 import { lookupBarcode } from '../lib/scan/barcode';
 import { fold, loadObfIndex, searchObf, type ObfEntry } from '../lib/search/obfIndex';
@@ -24,6 +25,10 @@ type Tab = 'scan' | 'search' | 'manual';
 type Draft = ScanDraft;
 
 const EMPTY_DRAFT: Draft = { name: '', brand: '', ingredientsText: '', source: 'paste' };
+
+/** A web search for the product's full list. The user copies it; we don't fetch other sites. */
+const listSearchUrl = (brand: string, name: string) =>
+  `https://www.google.com/search?q=${encodeURIComponent(`${brand} ${name}`.trim() + ' full ingredients list INCI')}`;
 
 const SKIN_DEFAULTS: ProductCategory[] = ['serum_water', 'serum_oil_anhydrous', 'moisturizer', 'toner_essence'];
 /** Ingredient-based guesses a label-text hint may replace. */
@@ -182,7 +187,12 @@ function SearchTab({ store, area, onPick, onDraft }: { store: RoutineStore; area
           <li className="muted pad">Type a brand or product name. We search your products, our picks and about 15,000 products from Open Beauty Facts.</li>
         )}
         {terms.length > 0 && index && !mine.length && !picks.length && !obf.length && (
-          <li className="muted pad">No match. Scan the barcode or the ingredient label, or add it in Manual.</li>
+          <li className="muted pad">
+            Not in our list. Many bottles (most K-beauty ones) print the list only on the box.{' '}
+            <button className="link-btn inline" onClick={() => onDraft({ ...EMPTY_DRAFT, name: q.trim() })}>
+              Add “{q.trim()}” and find its list online
+            </button>
+          </li>
         )}
         {terms.length > 0 && !index && <li className="muted pad">Loading products…</li>}
       </ul>
@@ -350,7 +360,14 @@ function ReviewForm({ draft, area, onBack, onAdd }: { draft: Draft; area: Area; 
         />
       </label>
       {noList && (brand.trim() || name.trim()) && (
-        <p className="tiny muted">Without a list we can still check its order and missing steps, but not ingredient clashes.</p>
+        <div className="find-online">
+          <a className="btn" href={listSearchUrl(brand, name)} target={Capacitor.isNativePlatform() ? undefined : '_blank'} rel="noreferrer">
+            Find the ingredient list online
+          </a>
+          <p className="tiny muted">
+            Copy the list from the brand’s site or an ingredient site and paste it above. Without a list we can still check its order and missing steps, but not ingredient clashes.
+          </p>
+        </div>
       )}
 
       <div className="row">
